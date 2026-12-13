@@ -1,4 +1,4 @@
-"""Only the synthetic M0 benchmark is exposed. There is no raw-evidence command."""
+"""Synthetic evidence only. The CLI never prints file names, data or exception messages."""
 
 import argparse
 import platform
@@ -22,19 +22,30 @@ class Parser(argparse.ArgumentParser):
 def main(argv=None):
     offline.install()
     parser = Parser(
-        prog="scrub", description="Giri M0 · synthetic benchmark only", allow_abbrev=False
+        prog="scrub", description="Giri M1 · synthetic benchmark only", allow_abbrev=False
     )
     sub = parser.add_subparsers(required=True, dest="command")
+    run = sub.add_parser("run", help="process synthetic text files")
+    run.add_argument("--engagement", required=True)
+    run.add_argument("--config", type=Path, required=True)
+    run.add_argument("--in", dest="source", type=Path, required=True)
+    run.add_argument("--out", type=Path, required=True)
+    run.add_argument("--key-file", type=Path, required=True)
     demo = sub.add_parser("demo", help="compare two intentionally failing strategies")
     demo.add_argument("--seed", type=int, default=DEVELOPMENT)
     gen = sub.add_parser("generate", help="write a new seeded synthetic pack")
     gen.add_argument("--pack", type=Path, required=True)
     gen.add_argument("--seed", type=int, required=True)
-    ev = sub.add_parser("eval", help="evaluate the pass-through negative control")
+    ev = sub.add_parser("eval", help="evaluate M1 or the M0 negative control")
+    ev.add_argument("--milestone", choices=("m0", "m1"), default="m0")
     ev.add_argument("--pack", type=Path, required=True)
     ev.add_argument("--report", type=Path, required=True)
     try:
         args = parser.parse_args(argv)
+        if args.command == "run":
+            from .pipeline import run_command
+
+            return run_command(args)
         if args.command == "demo":
             from testpack.demo import demonstrate
 
@@ -45,9 +56,18 @@ def main(argv=None):
             print(f"Generated synthetic pack | seed {args.seed}")
             return 0
         pack = load(args.pack)
-        report = evaluate(pack, PassThrough)
-        report["candidate"] = "pass-through"
-        report["versions"] = {"scrubber": "0.0.1", "python": platform.python_version(), "pack": 1}
+        if args.milestone == "m1":
+            from testpack.harness.text import evaluate_text
+
+            report = evaluate_text(pack)
+        else:
+            report = evaluate(pack, PassThrough)
+            report["candidate"] = "pass-through"
+            report["versions"] = {
+                "scrubber": "0.0.1",
+                "python": platform.python_version(),
+                "pack": 1,
+            }
         report["pack_sha256"] = digest((args.pack / "pack.json").read_bytes())
         write(report, args.report)
         print(summary(report))

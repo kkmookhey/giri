@@ -1,7 +1,7 @@
 ---
 name: Synthetic benchmark regression
 about: Reproduce a problem with a generated pack
-title: "[M0] "
+title: "[Synthetic] "
 ---
 
 Use a synthetic seed only. Send security concerns privately.

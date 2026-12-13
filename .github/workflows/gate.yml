@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  m0:
+  cumulative:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
+      - name: Prepare pinned, hash-verified dependencies
+        run: make setup PYTHON=python
       - name: Run both seeds and reproduce the source archive without networking
         shell: bash
         run: |
@@ -31,11 +33,15 @@ jobs:
           test "$(id -u)" != 0
           test "$(ip -o link show | cut -d: -f2 | xargs)" = lo
           make gate
+          make smoke
           make bundle
           (cd dist && sha256sum -c *.zip.sha256)
           unpacked="$(mktemp -d)"
           unzip -q dist/*.zip -d "$unpacked"
-          make -C "$unpacked/giri-m0" bundle
-          cmp dist/*.zip "$unpacked"/giri-m0/dist/*.zip
-          "$unpacked/giri-m0/scrub" demo
+          make -C "$unpacked/giri-m1" bundle
+          cmp dist/*.zip "$unpacked"/giri-m1/dist/*.zip
+          "$unpacked/giri-m1/scrub" demo
+          mkdir -p "$unpacked/giri-m1/build"
+          cp -R build/deps "$unpacked/giri-m1/build/deps"
+          make -C "$unpacked/giri-m1" smoke
           OFFLINE

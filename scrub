@@ -3,6 +3,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 exec "$root/scripts/offline" "${PYTHON:-python3.12}" -IS -c '
 import sys
-sys.path.insert(0,sys.argv.pop(1))
+root=sys.argv.pop(1)
+sys.path[:0]=[root,root+"/build/deps"]
 from scrubber.cli import main
 sys.exit(main())' "$root" "$@"

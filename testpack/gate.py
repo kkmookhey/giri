@@ -131,6 +131,44 @@ def reconcile(report, root):
     )
 
 
+def assert_text(report, code, seed, pack):
+    from testpack.harness.text import scope
+    from testpack.pack import load
+
+    r = json.loads((report / "report.json").read_bytes())
+    require(r["seed"] == seed and r["candidate"] == "m1" and code == 0 and r["passed"] is True)
+    require(r["pack_sha256"] == digest((pack / "pack.json").read_bytes()))
+    require((report / "report.md").read_text() == markdown(r))
+    cases = scope(load(pack))
+    require(r["scope"] == Counter(c.kind for c in cases) and r["files"] == len(cases) == 122)
+    require(all(r["checks"].values()) and all(r["marks"].values()))
+    leak, utility = r["leak"], r["utility"]
+    require(not leak["leaked_ids"] and leak["leaked"] == 0)
+    expected = Counter(
+        v["type"] for c in cases if not c.reason for v in c.values if v["class"] == "must_remove"
+    )
+    require(leak["by_type"] == {k: dict(total=n, correct=n) for k, n in expected.items()})
+    require(
+        leak["cards"] == dict(total=2, correct=2)
+        and utility["by_reason"]["card_number"] == dict(total=5, correct=5)
+    )
+    require(utility["outcomes"] == dict(total=len(cases), correct=len(cases)))
+    require(
+        utility["survival"]["total"]
+        == sum(v["class"] == "must_survive" for c in cases if not c.reason for v in c.values)
+    )
+    count = sum(
+        v["class"] == "must_remove"
+        and not {"metadata", "filename", "revision", "comment"}.intersection(v["where"])
+        for c in cases
+        if not c.reason
+        for v in c.values
+    )
+    require(utility["consistency"] == dict(total=count, correct=count))
+    for k in ("joins", "isolation"):
+        require(utility[k]["correct"] == utility[k]["total"] == 6)
+
+
 def gate():
     offline.install()
     require(platform.python_version() == Path(".python-version").read_text().strip())
@@ -153,6 +191,11 @@ def gate():
             hashes.add(json.loads((pack / "pack.json").read_bytes())["answers_sha256"])
             r = json.loads((report / "report.json").read_bytes())
             reconcile(r, pack)
+            text_report = out / (tag + "-m1")
+            status = main(
+                ["eval", "--milestone", "m1", "--pack", str(pack), "--report", str(text_report)]
+            )
+            assert_text(text_report, status, seed, pack)
         require(r["seed"] == seed and (report / "report.md").read_text() == markdown(r))
         assert_negative(r, code)
     require(len(hashes) == 2)
@@ -160,10 +203,12 @@ def gate():
         f"M0 gate PASS | two expected evaluation failures | reports in {out.relative_to(Path.cwd())}"
     )
 
+    print("Cumulative M1 gate PASS | development and fresh seed")
+
 
 if __name__ == "__main__":
     try:
         gate()
     except Exception as err:
-        print("M0 gate FAIL | " + type(err).__name__)
+        print("Cumulative gate FAIL | " + type(err).__name__)
         raise SystemExit(1) from None

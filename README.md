@@ -2,19 +2,30 @@
 
 [![Synthetic gate](https://github.com/kkmookhey/giri/actions/workflows/gate.yml/badge.svg)](https://github.com/kkmookhey/giri/actions/workflows/gate.yml)
 
-**Can an auditor still spot a leaver with an active account after every name has been removed?**
+**Can an auditor still find a risky firewall rule after credentials and personal details have been removed?**
 
 Giri tests whether a document scrubber can protect personal information and preserve the evidence an auditor needs. It generates six fictional engagements, follows identities across files, and runs the same audit queries before and after processing.
 
-> **M0 · Synthetic benchmark only.** The bundled candidate leaves everything exposed. Never give Giri client material. M0 does not include a production scrubber or a clean-zone writer.
+> **M1 · Synthetic evidence only.** Never give Giri client material. The text path rebuilds Markdown, stores sensitive values in an encrypted local vault and checks each release. OCR, roster joins and general name detection are future work.
 
-## Try it locally
+## Run the text scrubber
 
-With CPython **3.12.13** and a POSIX shell, clone the repository and run the demo. No package install, model weights or API keys are needed.
+Use CPython **3.12.13**, pip, Make and a POSIX shell on macOS or Linux.
 
 ```sh
 git clone https://github.com/kkmookhey/giri.git
 cd giri
+make setup
+make smoke
+```
+
+Setup installs hash-pinned wheels. Processing runs offline. The smoke test verifies one safe release and one card-related quarantine. [Walk through a synthetic file](docs/text-path.md) to inspect the Markdown output and manifest.
+
+## Compare the M0 controls
+
+The benchmark demo works with the standard library alone.
+
+```sh
 ./scrub demo
 ```
 
@@ -32,13 +43,13 @@ The demo computes both rows on a temporary synthetic pack. To try another pack, 
 
 ## Run the full gate
 
-Run the unit tests, calibration checks and two seeded evaluations with Make.
+After setup, run the unit tests, calibration checks and both seeded evaluations.
 
 ```sh
 make gate
 ```
 
-The command runs the tests and evaluates **310 files twice**, first with the development seed and then with a new seed. Each evaluation should print `FAIL`. The command should finish with **M0 gate PASS**. A crash, missing report, missed leak or unexpected success fails the gate.
+For each of two seeds, the unchanged M0 control must fail on 310 files and the M1 candidate must pass on 122 text and failure cases. Look for **Cumulative M1 gate PASS**. The gate checks the reports independently. No repository popularity metric affects acceptance.
 
 If the pinned interpreter is named differently, use `make gate PYTHON=/path/to/python`. On macOS the launcher uses the OS network sandbox. On other systems the Python audit guard still applies. See [isolation limits](docs/benchmark.md#isolation).
 
@@ -60,7 +71,7 @@ Use new output directories for every run. The generator refuses to overwrite pre
 
 ```sh
 ./scrub generate --seed 20261212 --pack build/example
-./scrub eval --pack build/example --report build/results
+./scrub eval --milestone m1 --pack build/example --report build/results
 ```
 
 An evaluation exit code of **3** means the candidate missed the pass marks. Code **1** means the operation failed. Code **0** is reserved for a passing candidate. Read `build/results/report.md` or inspect `report.json` for machine-readable counts, miss IDs, checks and timings. The pack stays local.
@@ -75,4 +86,4 @@ An evaluation exit code of **3** means the candidate missed the pass marks. Code
 
 ## Release status
 
-M0 provides a benchmark. The first text scrubber is planned for M1. Giri is licensed under the [Apache License 2.0](LICENSE).
+M1 covers the offline synthetic text path. The next milestone adds spreadsheet structure and roster-based identity resolution. Giri is licensed under the [Apache License 2.0](LICENSE).

@@ -51,4 +51,4 @@ The test-only calibration in [test_calibration.py](../tests/test_calibration.py)
 
 The gate and CLI run CPython in isolated mode without site packages. A Python audit hook blocks socket creation and child processes and counts attempts during evaluation. The macOS launcher also denies networking through `sandbox-exec` where available. The GitHub Actions job runs the gate as an unprivileged user inside a separate Linux network namespace. On other platforms, use a network-disabled VM or container for OS isolation. The audit hook alone cannot isolate arbitrary native code. Candidates share a process with the evaluator, so only run trusted code.
 
-All runs are synthetic. There is no clean output, production model, vault service, upload, telemetry or client evidence path. Offline testing here applies to M0 only.
+The M0 controls run in memory. The cumulative gate also tests [M1 disk releases](text-path.md) in temporary directories under the same offline restrictions. All inputs are synthetic.

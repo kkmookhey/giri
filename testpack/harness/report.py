@@ -11,6 +11,16 @@ def fraction(count):
 def summary(r):
     leak, util = r["leak"], r["utility"]
     total = sum(c["total"] for c in leak["by_type"].values())
+    if r.get("candidate") == "m1":
+        return "\n".join(
+            [
+                f"M1 | seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
+                f"Leak | exposed {leak['leaked']}/{total} | full cards quarantined {fraction(leak['cards'])} | all card stops {fraction(util['by_reason']['card_number'])}",
+                f"     | names in listed group {fraction(leak['names']['listed'])} | unlisted {fraction(leak['names']['unlisted'])} | reviewer added {leak['reviewer_added']}",
+                f"Utility | preserved {fraction(util['survival'])} | consistent values {fraction(util['consistency'])} | isolated {fraction(util['isolation'])}",
+                f"        | firewall queries {fraction(util['joins'])} | outcomes {fraction(util['outcomes'])}",
+            ]
+        )
     return "\n".join(
         [
             f"Seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
@@ -31,7 +41,11 @@ def markdown(r):
         summary(r),
         "```",
         "",
-        "The M0 pass-through candidate makes no redactions. Exposed counts include repeated plants.",
+        (
+            "M1 measures fixed-format text only. Consistency checks repeated values. Roster labels identify the original pack groups. Images and roster joins are deferred."
+            if r.get("candidate") == "m1"
+            else "The M0 pass-through candidate makes no redactions. Exposed counts include repeated plants."
+        ),
         "Correct quarantines earn no detection credit. Ratios below show successes over eligible checks.",
         "",
     ]
