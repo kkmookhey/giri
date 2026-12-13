@@ -1,0 +1,41 @@
+name: Synthetic gate
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  m0:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Run both seeds and reproduce the source archive without networking
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only namespace creation needs root. Drop all privileges before running project code.
+          sudo -n /usr/bin/unshare --net -- /usr/bin/setpriv \
+            --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            /usr/bin/env -i PATH="$PATH" HOME="$HOME" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+            PYTHON="$(command -v python)" /bin/bash -euo pipefail <<'OFFLINE'
+          test "$(id -u)" != 0
+          test "$(ip -o link show | cut -d: -f2 | xargs)" = lo
+          make gate
+          make bundle
+          (cd dist && sha256sum -c *.zip.sha256)
+          unpacked="$(mktemp -d)"
+          unzip -q dist/*.zip -d "$unpacked"
+          make -C "$unpacked/giri-m0" bundle
+          cmp dist/*.zip "$unpacked"/giri-m0/dist/*.zip
+          "$unpacked/giri-m0/scrub" demo
+          OFFLINE

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$(uname -s)" = Darwin ] && [ -x /usr/bin/sandbox-exec ]; then
+    exec /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network*)' "$@"
+fi
+exec "$@"

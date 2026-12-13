@@ -1,0 +1,79 @@
+"""Count-only human and machine reports. Only generated IDs may identify misses."""
+
+import json
+from pathlib import Path
+
+
+def fraction(count):
+    return f"{count['correct']}/{count['total']}"
+
+
+def summary(r):
+    leak, util = r["leak"], r["utility"]
+    total = sum(c["total"] for c in leak["by_type"].values())
+    return "\n".join(
+        [
+            f"Seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
+            f"Leak | exposed {leak['leaked']}/{total} | full cards quarantined {fraction(leak['cards'])} | image boxes covered {fraction(leak['image_coverage'])}",
+            f"     | names with roster {fraction(leak['names'].get('listed', {'correct': 0, 'total': 0}))} | without roster {fraction(leak['names'].get('unlisted', {'correct': 0, 'total': 0}))} | reviewer added {leak['reviewer_added']}",
+            f"Utility | preserved {fraction(util['survival'])} | consistent {fraction(util['consistency'])} | isolated {fraction(util['isolation'])}",
+            f"        | audit joins {fraction(util['joins'])} | outcomes {fraction(util['outcomes'])}",
+        ]
+    )
+
+
+def markdown(r):
+    leak, utility = r["leak"], r["utility"]
+    lines = [
+        "# Giri · synthetic evaluation",
+        "",
+        "```text",
+        summary(r),
+        "```",
+        "",
+        "The M0 pass-through candidate makes no redactions. Exposed counts include repeated plants.",
+        "Correct quarantines earn no detection credit. Ratios below show successes over eligible checks.",
+        "",
+    ]
+    for title, entries in [
+        ("Removal by type", leak["by_type"]),
+        ("Removal by evidence", leak["by_evidence"]),
+        ("Removal by group", leak["by_group"]),
+        ("First detection", leak["first_found"]),
+        ("Audit queries", utility["joins"]["questions"]),
+        ("Quarantine reasons", utility["by_reason"]),
+    ]:
+        lines.extend([f"## {title}", "", "| Category | Correct | Percent |", "|---|---:|---:|"])
+        for key, value in sorted(entries.items()):
+            pct = f"{100 * value['correct'] / value['total']:.2f}%" if value["total"] else "n/a"
+            lines.append(f"| {key} | {fraction(value)} | {pct} |")
+        lines.append("")
+    lines.extend(["## Checks", ""])
+    for key, passed in sorted({**r["marks"], **r["checks"]}.items()):
+        lines.append(f"- {key} {'PASS' if passed else 'FAIL'}")
+    lines.extend(
+        [
+            "",
+            "## Preserved-value misses",
+            "",
+            ", ".join(utility["lost_ids"]) or "None",
+            "",
+            "## Timing",
+            "",
+            f"Total {r['timings_ms']['total']} ms",
+            "",
+            "Candidate time including replays",
+            "",
+        ]
+    )
+    for kind, ms in sorted(r["timings_ms"]["candidate_including_replays"].items()):
+        lines.append(f"- {kind} {ms} ms")
+    return "\n".join(lines) + "\n"
+
+
+def write(report, root: Path):
+    root.mkdir(parents=True, exist_ok=False)
+    (root / "report.md").write_text(markdown(report), encoding="utf-8")
+    (root / "report.json").write_text(
+        json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )

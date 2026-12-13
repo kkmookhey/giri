@@ -1,0 +1,5 @@
+# M0 uses only CPython 3.12.13 and its standard library.
+# No application packages, external binaries, model weights or remote assets.
+# CI bootstrap only. Used before invoking make gate.
+# actions/checkout 7.0.1 3d3c42e5aac5ba805825da76410c181273ba90b1
+# actions/setup-python 7.1.0 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0

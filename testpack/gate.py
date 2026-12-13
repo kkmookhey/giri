@@ -1,0 +1,169 @@
+"""M0 acceptance: require a functioning harness AND an accurately failing baseline."""
+
+import json
+import platform
+import secrets
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from scrubber.cli import main
+from testpack import DEVELOPMENT, offline
+from testpack.harness.report import markdown
+from testpack.pack import digest, require
+
+
+def assert_negative(r, code):
+    leak, util = r["leak"], r["utility"]
+    require(code == 3 and r["passed"] is False and r["candidate"] == "pass-through")
+    require(r["files"] == 310)
+    # The negative control must expose the contents of its unmodified pixels.
+    require(r["checks"]["image_text_clean"] is False)
+    require(all(value for key, value in r["checks"].items() if key != "image_text_clean"))
+    require(
+        {"injection_stable", "offline", "log_clean", "source_clean", "deterministic", "table_shape"}
+        <= set(r["checks"])
+    )
+    require(
+        set(leak["by_type"])
+        == {
+            "ACCT",
+            "ADDR",
+            "CARD",
+            "CARD_DATA",
+            "DOB",
+            "EMAIL",
+            "EMPID",
+            "FIELD",
+            "GOVID",
+            "PERSON",
+            "PHONE",
+            "SECRET",
+            "USER",
+        }
+    )
+    require(len(leak["by_evidence"]) == 13)
+    total = sum(c["total"] for c in leak["by_type"].values())
+    require(all(c["total"] and c["correct"] == 0 for c in leak["by_type"].values()))
+    require(len(set(leak["leaked_ids"])) == leak["leaked"] == total)
+    require(len(leak["by_group"]) == 6 and all(c["total"] for c in leak["by_group"].values()))
+    require(leak["cards"]["correct"] == 0 < leak["cards"]["total"] and not r["marks"]["cards"])
+    require(leak["image_coverage"]["correct"] == 0 < leak["image_coverage"]["total"])
+    require(util["survival"]["correct"] == util["survival"]["total"] > 0)
+    require(util["consistency"]["correct"] == 0 < util["consistency"]["total"])
+    require(util["isolation"]["correct"] == util["isolation"]["total"] == 6)
+    require(util["joins"]["correct"] == util["joins"]["total"] == 30)
+    require(len(util["by_reason"]) == 12)
+    require(0 < util["outcomes"]["correct"] < util["outcomes"]["total"] == 310)
+
+
+def reconcile(report, root):
+    """Independently count the expected pass-through results from the on-disk key."""
+    raw = (root / "pack.json").read_bytes()
+    index = json.loads(raw)
+    answers = (root / "answers.jsonl").read_bytes()
+    require(report["pack_sha256"] == digest(raw) and index["answers_sha256"] == digest(answers))
+    require(report["seed"] == index["seed"])
+    kinds = {(f["engagement"], f["file"]): f["kind"] for f in index["files"]}
+    rows = [json.loads(line) for line in answers.splitlines()]
+
+    def key(row):
+        return row["engagement"], row["file"]
+
+    outcomes = {key(v): v for v in rows if "expect" in v}
+    require(outcomes.keys() == kinds.keys() and len(outcomes) == report["files"])
+    removal = [v for v in rows if v.get("class") == "must_remove"]
+
+    def released(v):
+        return outcomes[key(v)]["expect"] == "released"
+
+    def failed_rates(values):
+        return {k: {"correct": 0, "total": n} for k, n in Counter(values).items()}
+
+    leak, utility = report["leak"], report["utility"]
+    require(Counter(leak["leaked_ids"]) == Counter(v["id"] for v in removal))
+    require(leak["by_type"] == failed_rates(v["type"] for v in removal))
+    require(leak["by_evidence"] == failed_rates(kinds[key(v)] for v in removal))
+    require(leak["first_found"] == {"unattributed": {"correct": 0, "total": len(removal)}})
+    require(leak["reviewer_added"] == 0)
+    require(leak["image_coverage"]["total"] == sum("bbox" in v["where"] for v in removal))
+    require(leak["cards"]["total"] == len({key(v) for v in removal if v["type"] == "CARD"}))
+    names = [v for v in removal if v["type"] == "PERSON"]
+
+    def roster(v):
+        return "listed" if index["configs"][v["engagement"]]["name_list_files"] else "unlisted"
+
+    require(leak["names"] == failed_rates(roster(v) for v in names))
+    require(leak["by_group"] == failed_rates(roster(v) + "/" + v["group"] for v in names))
+    require(utility["outcomes"]["correct"] == sum(released(f) for f in outcomes.values()))
+    require(
+        utility["by_reason"]
+        == failed_rates(f["reason"] for f in outcomes.values() if not released(f))
+    )
+    require(utility["lost_ids"] == [])
+    require(
+        utility["survival"]["total"]
+        == sum(v.get("class") == "must_survive" and released(v) for v in rows)
+    )
+    require(
+        utility["consistency"]["total"]
+        == sum(
+            released(v)
+            and "identity" in v
+            and not {"metadata", "comment", "revision"}.intersection(v["where"])
+            for v in removal
+        )
+    )
+    orgs = len(index["configs"])
+    require(
+        utility["joins"]["questions"]
+        == {
+            question: {"correct": orgs, "total": orgs}
+            for question in (
+                "active_leavers",
+                "stale_accounts",
+                "external_admins",
+                "late_disables",
+                "open_firewall",
+            )
+        }
+    )
+
+
+def gate():
+    offline.install()
+    require(platform.python_version() == Path(".python-version").read_text().strip())
+    tests = unittest.defaultTestLoader.discover("tests")
+    result = unittest.TextTestRunner().run(tests)
+    require(result.wasSuccessful() and result.testsRun and not result.skipped)
+    run_dir = Path("build/gate")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix="run-", dir=run_dir))
+    fresh = secrets.randbits(63)
+    while fresh == DEVELOPMENT:
+        fresh = secrets.randbits(63)
+    hashes = set()
+    for tag, seed in (("development", DEVELOPMENT), ("fresh", fresh)):
+        report = out / tag
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "pack"
+            require(main(["generate", "--pack", str(pack), "--seed", str(seed)]) == 0)
+            code = main(["eval", "--pack", str(pack), "--report", str(report)])
+            hashes.add(json.loads((pack / "pack.json").read_bytes())["answers_sha256"])
+            r = json.loads((report / "report.json").read_bytes())
+            reconcile(r, pack)
+        require(r["seed"] == seed and (report / "report.md").read_text() == markdown(r))
+        assert_negative(r, code)
+    require(len(hashes) == 2)
+    print(
+        f"M0 gate PASS | two expected evaluation failures | reports in {out.relative_to(Path.cwd())}"
+    )
+
+
+if __name__ == "__main__":
+    try:
+        gate()
+    except Exception as err:
+        print("M0 gate FAIL | " + type(err).__name__)
+        raise SystemExit(1) from None
