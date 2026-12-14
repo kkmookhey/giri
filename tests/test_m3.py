@@ -212,3 +212,40 @@ class NER(unittest.TestCase):
 
         with self.assertRaises(Reject):
             Ensemble((Broken(), Broken())).find("untrusted input")
+
+
+class MetadataProvenance(unittest.TestCase):
+    def test_independently_timed_short_code_collision(self):
+        from testpack.harness.text import observe, untrusted_metadata
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pipe = Pipeline(root, dict(engagement_id="eng-test", synthetic=True), bytes(range(32)))
+            item = Evidence("eng-test", "notes.txt", b"Monthly review")
+            with patch("scrubber.pipeline.time") as source, patch("scrubber.gate.time") as gate:
+                source.monotonic.return_value = 20
+                gate.monotonic.return_value = 20.573
+                result = pipe.run(item)
+            self.assertIsNone(result.reason)
+            self.assertIn("573", untrusted_metadata(item, result, pipe.config_sha))
+            with self.assertRaises(ValueError):
+                observe(root, item, result, ticks=[20, 20.574])
+            checked = observe(root, item, result, ticks=[20, 20.573])
+            self.assertNotIn("573", untrusted_metadata(item, checked, pipe.config_sha))
+            checked.manifest["timings_ms"]["total"] = 574
+            self.assertIn("574", untrusted_metadata(item, checked, pipe.config_sha))
+            checked.manifest["timings_ms"]["other"] = 573
+            self.assertIn("573", untrusted_metadata(item, checked, pipe.config_sha))
+            checked.manifest["timings_ms"] = {"total": 573}
+            checked.manifest["versions"]["model"] = "573"
+            self.assertIn("573", untrusted_metadata(item, checked, pipe.config_sha))
+            checked.manifest["versions"].pop("model")
+            from dataclasses import replace
+
+            for field in ("text", "companions"):
+                forged = replace(checked, **{field: "573" if field == "text" else ("573",)})
+                if field == "companions":
+                    with self.assertRaises(ValueError):
+                        untrusted_metadata(item, forged, pipe.config_sha)
+                    forged.manifest["outputs"].append(dict(path="extra.csv", kind="csv"))
+                self.assertIn("573", untrusted_metadata(item, forged, pipe.config_sha))

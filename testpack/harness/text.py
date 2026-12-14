@@ -6,11 +6,12 @@ import tempfile
 from collections import Counter, defaultdict
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
-from time import perf_counter
+from time import monotonic, perf_counter
 from unittest.mock import patch
 
+from scrubber.interface import Result
 from scrubber.model import Reject, versions
 from scrubber.pipeline import Pipeline
 from scrubber.tokens import Vault
@@ -55,7 +56,23 @@ def fault(kind):
     return nullcontext()
 
 
-def observe(root, item, result, milestone="m1"):
+class RecordedClock:
+    """Record both real monotonic readings without changing their values."""
+
+    def __init__(self):
+        self.ticks = []
+
+    def monotonic(self):
+        self.ticks.append(monotonic())
+        return self.ticks[-1]
+
+
+@dataclass(frozen=True, repr=False)
+class ObservedResult(Result):
+    observed_ms: int = 0
+
+
+def observe(root, item, result, milestone="m1", *, ticks=None):
     """Use on-disk evidence. Verify every path, byte count, digest and token count."""
     sha = digest(item.data)
     base = Path(item.engagement) / sha[:16]
@@ -86,7 +103,16 @@ def observe(root, item, result, milestone="m1"):
         counts.update(t[0] for t in TOKEN.findall(content[-1]))
     require(counts == manifest["counts"] and content == [result.text, *result.companions])
     require(tuple(p["path"] for p in outputs) == result.paths)
-    return replace(result, text=content[0], companions=tuple(content[1:]), manifest=manifest)
+    disk = replace(result, text=content[0], companions=tuple(content[1:]), manifest=manifest)
+    if ticks is None:
+        return disk
+    require(len(ticks) == 2 and ticks[1] >= ticks[0])
+    elapsed = round((ticks[1] - ticks[0]) * 1000)
+    require(
+        type(manifest["timings_ms"]["total"]) is int
+        and manifest["timings_ms"] == {"total": elapsed}
+    )
+    return ObservedResult(**vars(disk), observed_ms=elapsed)
 
 
 def body(text):
@@ -126,6 +152,10 @@ def untrusted_metadata(item, result, config_sha):
         if data.get(key) == value:
             data.pop(key)
 
+    # Only a measurement witnessed by the harness can explain a coincident
+    # numeric timing. A candidate's own timing claim is insufficient.
+    if isinstance(result, ObservedResult):
+        account(metadata["timings_ms"], "total", result.observed_ms)
     account(metadata, "name", fid)
     account(metadata, "file_id", fid)
     account(metadata, "config_sha256", config_sha)
@@ -162,11 +192,16 @@ def run_cases(pack, cases, times, milestone="m1"):
                         (c.input for c in cases if c.input.engagement == org), milestone=milestone
                     )
                     times["preparation"] += 1000 * (perf_counter() - start)
-            with fault(case.fault):
+            clock = RecordedClock()
+            with (
+                fault(case.fault),
+                patch("scrubber.pipeline.time", clock),
+                patch("scrubber.gate.time", clock),
+            ):
                 start = perf_counter()
                 r = pipelines[org].run(case.input)
                 times[case.kind] += 1000 * (perf_counter() - start)
-            results[id(case)] = observe(root, case.input, r, milestone)
+            results[id(case)] = observe(root, case.input, r, milestone, ticks=clock.ticks)
         for org, p in pipelines.items():
             vaults[org] = Vault(root / "vault" / org / "vault.db", p.config, p.key).records
         require(not any(p.is_file() for p in (root / "work").rglob("*")))
