@@ -1,5 +1,7 @@
 # M1 text path
 
+This page describes the M1 baseline. The current CLI also supports [structured batches and rosters](structure.md).
+
 Giri rebuilds synthetic documents for audit review. Markdown is the first output format. The input stays unchanged. Nothing in this milestone establishes safety for client evidence.
 
 ## Process a small sample

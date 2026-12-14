@@ -15,6 +15,7 @@ from ..export import Markdown
 from ..interface import Result
 from ..model import Reject, digest, versions
 from ..rules import MAIL, TOKEN, check_cards, detect, fields
+from ..structure import Finding
 from ..tokens import atomic, private_dir
 
 
@@ -35,7 +36,7 @@ def inspect_outputs(artifacts, prefix):
     return outputs, dict(counts)
 
 
-def verify(stage, manifest, document, vault, token_log, raw_input, config_sha):
+def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, steps):
     """Reopen bytes, recompute facts and check token provenance independently of the writer."""
     record = stage / "manifest.json"
     if record.is_symlink() or record.read_bytes() != encode(manifest):
@@ -109,25 +110,45 @@ def verify(stage, manifest, document, vault, token_log, raw_input, config_sha):
         expected - seen
         or saved["outputs"] != outputs
         or saved["counts"] != counts
-        or saved["counts_by_step"] != {"rules": len(token_log)}
+        or saved["counts_by_step"] != steps
+        or sum(steps.values()) != len(token_log)
     ):
         raise ValueError()
 
 
-def check_masking(original, masked, config, vault):
+def check_masking(original, masked, config, vault, registry):
     """Recompute compulsory spans and reconstruct every substitution using authenticated values."""
     log = []
-    for block, clean, label in zip(original.blocks, masked.blocks, fields(original), strict=True):
+    steps = Counter()
+    trace = []
+    plan = (
+        registry.analyze(original, detect)
+        if registry
+        else [
+            [Finding(s, None) for s in detect(b.text, config, h)]
+            for b, h in zip(original.blocks, fields(original), strict=True)
+        ]
+    )
+    for index, (block, clean, findings) in enumerate(
+        zip(original.blocks, masked.blocks, plan, strict=True)
+    ):
         raw = block.text
         offset = 0
         value = clean.text
-        for span in detect(raw, config, label):
+        for finding in findings:
+            span = finding.span
+            steps[span.step] += 1
             prefix = raw[offset : span.start]
             if not value.startswith(prefix):
                 raise ValueError()
             match = TOKEN.match(value, len(prefix))
             if not match or match[1] != span.kind:
                 raise ValueError()
+            if finding.anchor and vault.number(*finding.anchor) != match[2]:
+                raise ValueError()
+            trace.append(
+                (dict(block=index, start=span.start, end=span.end, token=match[0]), span.step)
+            )
             entry = vault.records[match[2]]
             if raw[span.start : span.end] not in entry["values"][span.kind]:
                 raise ValueError()
@@ -144,7 +165,7 @@ def check_masking(original, masked, config, vault):
             for value in vault.records[number]["values"][kind]:
                 if re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", remaining):
                     raise ValueError()
-    return log
+    return log, dict(steps), tuple(trace)
 
 
 def quarantine(root, engagement, fid, error):
@@ -172,7 +193,7 @@ def withdraw(root, engagement, fid):
             destination.rename(Path(tmp) / "old")
 
 
-def release(root, item, original, document, vault, exporter, config_sha, start):
+def release(root, item, original, document, vault, exporter, config_sha, start, registry):
     sha = digest(item.data)
     fid = sha[:16]
     prefix = Path("clean") / item.engagement / fid
@@ -181,7 +202,9 @@ def release(root, item, original, document, vault, exporter, config_sha, start):
         stage = Path(tmp) / "release"
         stage.mkdir(mode=stat.S_IRWXU)
         try:
-            token_log = check_masking(original, document, vault.config, vault)
+            token_log, steps, trace = check_masking(
+                original, document, vault.config, vault, registry
+            )
             artifacts = exporter.render(document, fid)
             for a in artifacts:
                 if not re.fullmatch(r"(?:[0-9a-f]{16}\.md|table-\d+\.csv)", a.name):
@@ -200,7 +223,7 @@ def release(root, item, original, document, vault, exporter, config_sha, start):
                 input=dict(sha256=sha, bytes=len(item.data), type=document.kind),
                 outputs=outputs,
                 counts=counts,
-                counts_by_step={"rules": len(token_log)},
+                counts_by_step=steps,
                 versions=dict(versions()),
                 config_sha256=config_sha,
                 processed_at=now(),
@@ -208,7 +231,7 @@ def release(root, item, original, document, vault, exporter, config_sha, start):
                 leak_scan=dict(passed=True, checked_at=now()),
             )
             atomic(stage / "manifest.json", encode(manifest))
-            verify(stage, manifest, document, vault, token_log, item.data, config_sha)
+            verify(stage, manifest, document, vault, token_log, item.data, config_sha, steps)
         except (ValueError, KeyError, IndexError, TypeError, Reject):
             raise Reject("leak_scan_failed", 8) from None
         vault.save()
@@ -223,5 +246,6 @@ def release(root, item, original, document, vault, exporter, config_sha, start):
         text=artifacts[0].data.decode(),
         paths=tuple(x["path"] for x in outputs),
         manifest=manifest,
+        detections=trace,
         companions=tuple(a.data.decode() for a in artifacts[1:]),
     )

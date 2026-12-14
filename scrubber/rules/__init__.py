@@ -52,6 +52,7 @@ class Span:
     start: int
     end: int
     kind: str
+    step: str = "rules"
 
 
 def digits(value):
@@ -69,6 +70,8 @@ def card(value):
 
 
 def check_cards(text):
+    # The numeric tail of a verified alphanumeric IBAN is part of the bank ID.
+    text = IBAN.sub(lambda m: " " if valid_iban(m[0]) else m[0], text)
     # A run of decimal nibbles inside a fixed-width hex digest is not a card field.
     text = re.sub(
         r"(?im)\b[\w-]*hash[ \t]*[:=][ \t]*(?=[a-f0-9]*[a-f])(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{96}|[a-f0-9]{128})(?=\s|$)",
@@ -132,7 +135,7 @@ def fields(document):
             yield headings.get(key, "")
 
 
-def detect(text, config, header=""):
+def detect(text, config, header="", *, structured=False):
     if header and text.strip():
         check_cards(text)
         check_cards(header + "=" + text)
@@ -140,7 +143,7 @@ def detect(text, config, header=""):
             return [Span(0, len(text), "SECRET")]
         if re.fullmatch(r"(?i)dob|date[ _-]*of[ _-]*birth", header):
             return [Span(0, len(text), "DOB")]
-        if re.fullmatch(
+        if not structured and re.fullmatch(
             r"(?i)(?:full |employee |staff |customer )?name|salary|home address|staff id|employee id|medical|login|username",
             header,
         ):

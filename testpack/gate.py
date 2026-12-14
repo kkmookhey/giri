@@ -169,6 +169,43 @@ def assert_text(report, code, seed, pack):
         require(utility[k]["correct"] == utility[k]["total"] == 6)
 
 
+def assert_batch(report, code, seed, pack, milestone):
+    from testpack.harness.structured import hidden, selected
+    from testpack.pack import load
+
+    r = json.loads((report / "report.json").read_bytes())
+    require(code == 0 and r["candidate"] == milestone and r["seed"] == seed and r["passed"] is True)
+    require(r["pack_sha256"] == digest((pack / "pack.json").read_bytes()))
+    require((report / "report.md").read_text() == markdown(r))
+    cases = selected(load(pack))
+    require(len(cases) == r["files"] == 217 and r["scope"] == Counter(c.kind for c in cases))
+    require(all(r["checks"].values()) and all(r["marks"].values()))
+
+    def passed(n):
+        return dict(correct=n, total=n)
+
+    leak, u = r["leak"], r["utility"]
+    vals = [v for c in cases if not c.reason for v in c.values if v["class"] == "must_remove"]
+    require(leak["leaked"] == 0 and not leak["leaked_ids"])
+    require(leak["by_type"] == {k: passed(n) for k, n in Counter(v["type"] for v in vals).items()})
+    require(leak["cards"] == passed(4) and u["by_reason"]["card_number"] == passed(7))
+    require(set(leak["first_found"]) >= {"structure", "rules", "rebuild"})
+    require(sum(v["total"] for v in leak["first_found"].values()) == len(vals))
+    require(u["consistency"] == passed(sum("identity" in v and not hidden(v) for v in vals)))
+    require(u["values"] == passed(sum(not hidden(v) for v in vals)))
+    require(
+        u["survival"]["total"]
+        == sum(v["class"] == "must_survive" for c in cases if not c.reason for v in c.values)
+    )
+    require(u["survival"]["correct"] * 100 >= u["survival"]["total"] * 99)
+    require(u["outcomes"] == passed(len(cases)) and u["isolation"] == passed(6))
+    require(u["joins"]["correct"] == u["joins"]["total"] == 30)
+    require(
+        len(u["joins"]["questions"]) == 5
+        and all(q == passed(6) for q in u["joins"]["questions"].values())
+    )
+
+
 def gate():
     offline.install()
     require(platform.python_version() == Path(".python-version").read_text().strip())
@@ -196,6 +233,12 @@ def gate():
                 ["eval", "--milestone", "m1", "--pack", str(pack), "--report", str(text_report)]
             )
             assert_text(text_report, status, seed, pack)
+            for milestone in ("m2",):
+                batch = out / (tag + "-" + milestone)
+                status = main(
+                    ["eval", "--milestone", milestone, "--pack", str(pack), "--report", str(batch)]
+                )
+                assert_batch(batch, status, seed, pack, milestone)
         require(r["seed"] == seed and (report / "report.md").read_text() == markdown(r))
         assert_negative(r, code)
     require(len(hashes) == 2)
@@ -203,7 +246,7 @@ def gate():
         f"M0 gate PASS | two expected evaluation failures | reports in {out.relative_to(Path.cwd())}"
     )
 
-    print("Cumulative M1 gate PASS | development and fresh seed")
+    print("Cumulative M2 gate PASS | development and fresh seed")
 
 
 if __name__ == "__main__":

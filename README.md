@@ -6,7 +6,7 @@
 
 Giri tests whether a document scrubber can protect personal information and preserve the evidence an auditor needs. It generates six fictional engagements, follows identities across files, and runs the same audit queries before and after processing.
 
-> **M1 · Synthetic evidence only.** Never give Giri client material. The text path rebuilds Markdown, stores sensitive values in an encrypted local vault and checks each release. OCR, roster joins and general name detection are future work.
+> **M2 · Synthetic evidence only.** Never give Giri client material. The text and spreadsheet paths rebuild Markdown, stores sensitive values in an encrypted local vault and checks each release. OCR and general name detection are future work.
 
 ## Run the text scrubber
 
@@ -19,7 +19,7 @@ make setup
 make smoke
 ```
 
-Setup installs hash-pinned wheels. Processing runs offline. The smoke test verifies one safe release and one card-related quarantine. [Walk through a synthetic file](docs/text-path.md) to inspect the Markdown output and manifest.
+Setup installs hash-pinned wheels. Processing runs offline. The smoke test verifies one safe release and one card-related quarantine, then links a roster to a separate document. [Walk through a synthetic file](docs/text-path.md) to inspect the Markdown output and manifest.
 
 ## Compare the M0 controls
 
@@ -49,7 +49,7 @@ After setup, run the unit tests, calibration checks and both seeded evaluations.
 make gate
 ```
 
-For each of two seeds, the unchanged M0 control must fail on 310 files and the M1 candidate must pass on 122 text and failure cases. Look for **Cumulative M1 gate PASS**. The gate checks the reports independently. No repository popularity metric affects acceptance.
+For each of two seeds, the unchanged M0 control must fail on 310 files and the M1 candidate must pass on 122 text and failure cases. M2 adds 95 files, all five audit queries and cross-file identity checks. Look for **Cumulative M2 gate PASS**. The gate checks the reports independently. No repository popularity metric affects acceptance.
 
 If the pinned interpreter is named differently, use `make gate PYTHON=/path/to/python`. On macOS the launcher uses the OS network sandbox. On other systems the Python audit guard still applies. See [isolation limits](docs/benchmark.md#isolation).
 
@@ -71,13 +71,14 @@ Use new output directories for every run. The generator refuses to overwrite pre
 
 ```sh
 ./scrub generate --seed 20261212 --pack build/example
-./scrub eval --milestone m1 --pack build/example --report build/results
+./scrub eval --milestone m2 --pack build/example --report build/results
 ```
 
 An evaluation exit code of **3** means the candidate missed the pass marks. Code **1** means the operation failed. Code **0** is reserved for a passing candidate. Read `build/results/report.md` or inspect `report.json` for machine-readable counts, miss IDs, checks and timings. The pack stays local.
 
 ## Where to start
 
+- [Spreadsheet walkthrough](docs/structure.md) covers rosters and audit joins.
 - [Benchmark internals](docs/benchmark.md) covers the synthetic formats, scope and repeatability.
 - [Contribution guide](CONTRIBUTING.md) explains how to add a regression test.
 - [Security and data handling](SECURITY.md) documents what can be shared.
@@ -86,4 +87,4 @@ An evaluation exit code of **3** means the candidate missed the pass marks. Code
 
 ## Release status
 
-M1 covers the offline synthetic text path. The next milestone adds spreadsheet structure and roster-based identity resolution. Giri is licensed under the [Apache License 2.0](LICENSE).
+M2 covers structured identity resolution on synthetic text and spreadsheets. Giri is licensed under the [Apache License 2.0](LICENSE).

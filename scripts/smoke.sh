@@ -27,3 +27,19 @@ if grep -Erq 'fictional-value|sample@office\.invalid|CVV=321' "$tmp/out"; then
     exit 1
 fi
 echo 'CLI smoke test PASS'
+printf '%s\n' 'name_list_files: [people.csv]' >> "$tmp/policy.yaml"
+printf '%s\n' 'Display Name,Login,Email,Staff ID' 'Sample Finch,finch,sample@office.invalid,E-90' > "$tmp/in/people.csv"
+printf '%s\n' 'S. Finch approved this change.' > "$tmp/in/review.txt"
+status=0
+process || status=$?
+test "$status" -eq 2
+"$PYTHON" -IS - "$tmp/out" <<'PY'
+import re,sys
+from pathlib import Path
+text="\n".join(f.read_text() for f in (Path(sys.argv[1])/"clean").rglob("*.md"))
+tokens=re.findall(r"\[([A-Z]+)_(\d{3,})",text)
+links=[n for k,n in tokens if k in {"PERSON","USER","EMAIL","EMPID"}]
+if len(links)!=6 or len(set(links))!=1 or "Finch" in text:
+    raise SystemExit("identity smoke test failed")
+print("Cross-file identity smoke test PASS")
+PY

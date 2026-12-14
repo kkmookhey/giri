@@ -86,7 +86,13 @@ class Vault:
                 raise ValueError("vault authentication") from None
             self.records = json.loads(raw)
 
-    def issue(self, kind, value, file_id):
+    def number(self, kind, canonical):
+        material = (kind + "\0" + canonical).encode()
+        return str(
+            int.from_bytes(hmac.digest(self.identity_key, material, "sha256")[:12], "big")
+        ).zfill(29)
+
+    def issue(self, kind, value, file_id, anchor=None, step="rules"):
         canonical = value
         suffix = ""
         if kind == "EMAIL":
@@ -99,25 +105,32 @@ class Vault:
             canonical = digits(value)
         elif kind in {"PERSON", "USER"}:
             canonical = " ".join(value.casefold().split())
-        material = (kind + "\0" + canonical).encode()
-        number = str(
-            int.from_bytes(hmac.digest(self.identity_key, material, "sha256")[:12], "big")
-        ).zfill(29)
+        if anchor:
+            anchor_kind, canonical = anchor
+        else:
+            anchor_kind = kind
+        number = self.number(anchor_kind, canonical)
         token = f"[{kind}_{number}{suffix}]"
         entry = self.records.setdefault(
             number,
             dict(
                 identity=int(number),
-                source="rules",
+                source=step,
+                anchor_kind=anchor_kind,
                 tokens={kind: token},
                 values={kind: []},
                 first_seen_file=file_id,
                 canonical=canonical,
             ),
         )
-        if entry["canonical"] != canonical or entry["tokens"].get(kind) != token:
+        if (
+            entry["canonical"] != canonical
+            or entry.get("anchor_kind", next(iter(entry["tokens"]))) != anchor_kind
+        ):
             raise ValueError("identity conflict")
-        if value not in entry["values"][kind]:
+        if entry["tokens"].setdefault(kind, token) != token:
+            raise ValueError("identity conflict")
+        if value not in entry["values"].setdefault(kind, []):
             entry["values"][kind].append(value)
             self.dirty = True
         return token

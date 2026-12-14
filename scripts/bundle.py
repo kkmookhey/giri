@@ -18,6 +18,7 @@ FILES = (
     "SECURITY.md",
     "THIRD-PARTY.md",
     "docs/benchmark.md",
+    "docs/structure.md",
     "docs/text-path.md",
     "pyproject.toml",
     "requirements.lock",
@@ -33,10 +34,12 @@ FILES = (
     "scrubber/gate/__init__.py",
     "scrubber/intake/__init__.py",
     "scrubber/intake/office.py",
+    "scrubber/intake/sheets.py",
     "scrubber/interface.py",
     "scrubber/model.py",
     "scrubber/pipeline.py",
     "scrubber/rules/__init__.py",
+    "scrubber/structure/__init__.py",
     "scrubber/tokens/__init__.py",
     "testpack/__init__.py",
     "testpack/demo.py",
@@ -49,6 +52,7 @@ FILES = (
     "testpack/harness/report.py",
     "testpack/harness/run.py",
     "testpack/harness/scoring.py",
+    "testpack/harness/structured.py",
     "testpack/harness/text.py",
     "testpack/offline.py",
     "testpack/pack.py",
@@ -60,13 +64,14 @@ FILES = (
     "tests/test_m0.py",
     "tests/test_m1.py",
     "tests/test_m1_gate.py",
+    "tests/test_m2.py",
     "tests/test_scoring.py",
 )
 
 
 def source_zip(root: Path, *, milestone="m0") -> bytes:
     """Normalize timestamps and modes. Store uncompressed for cross-host repeatability."""
-    if milestone not in {"m0", "m1"}:
+    if milestone not in {"m0", "m1", "m2"}:
         raise ValueError("invalid milestone")
     buffer = io.BytesIO()
     with ZipFile(buffer, "w") as out:
@@ -99,13 +104,13 @@ def save(path: Path, data: bytes):
 
 
 def main():
-    data = source_zip(Path("."), milestone="m1")
+    data = source_zip(Path("."), milestone="m2")
     digest = hashlib.sha256(data).hexdigest()
     out = Path("dist")
     if out.is_symlink():
         raise ValueError("invalid artifact directory")
     out.mkdir(exist_ok=True)
-    target = out / f"giri-m1-{digest[:12]}.zip"
+    target = out / f"giri-m2-{digest[:12]}.zip"
     save(target, data)
     save(target.with_suffix(".zip.sha256"), f"{digest}  {target.name}\n".encode())
     print(f"Source bundle | {len(FILES)} files | {target}")

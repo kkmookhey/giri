@@ -203,8 +203,12 @@ def safe_yaml(text):
 def extract(kind, data, depth=0):
     if len(data) > MAX_BYTES:
         raise Reject("too_large")
-    if data.startswith(bytes.fromhex("d0cf11e0a1b11ae1")) and kind in ("docx", "pptx"):
+    if data.startswith(bytes.fromhex("d0cf11e0a1b11ae1")) and kind in ("docx", "pptx", "xlsx"):
         raise Reject("encrypted")
+    if kind == "xlsx":
+        from .sheets import spreadsheet
+
+        return spreadsheet(data)
     if kind in {"docx", "pptx"}:
         return office(kind, data)
     if kind == "pdf":

@@ -11,6 +11,16 @@ def fraction(count):
 def summary(r):
     leak, util = r["leak"], r["utility"]
     total = sum(c["total"] for c in leak["by_type"].values())
+    if r.get("candidate") in {"m2", "m3"}:
+        return "\n".join(
+            [
+                f"{r['candidate'].upper()} | seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
+                f"Leak | exposed {leak['leaked']}/{total} | full cards quarantined {fraction(leak['cards'])} | all card stops {fraction(util['by_reason']['card_number'])}",
+                f"     | names with roster {fraction(leak['names']['listed'])} | without roster {fraction(leak['names']['unlisted'])} | reviewer added {leak['reviewer_added']}",
+                f"Utility | preserved {fraction(util['survival'])} | consistent identities {fraction(util['consistency'])} | consistent values {fraction(util['values'])}",
+                f"        | isolated {fraction(util['isolation'])} | audit joins {fraction(util['joins'])} | outcomes {fraction(util['outcomes'])}",
+            ]
+        )
     if r.get("candidate") == "m1":
         return "\n".join(
             [
@@ -42,7 +52,9 @@ def markdown(r):
         "```",
         "",
         (
-            "M1 measures fixed-format text only. Consistency checks repeated values. Roster labels identify the original pack groups. Images and roster joins are deferred."
+            "Text and spreadsheet evaluation. Identity links cover visible tokenized values. Raster content is deferred to M4."
+            if r.get("candidate") in {"m2", "m3"}
+            else "M1 measures fixed-format text only. Consistency checks repeated values. Roster labels identify the original pack groups. Images and roster joins are deferred."
             if r.get("candidate") == "m1"
             else "The M0 pass-through candidate makes no redactions. Exposed counts include repeated plants."
         ),

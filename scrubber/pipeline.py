@@ -18,6 +18,7 @@ from .intake import extract, safe_yaml
 from .interface import Evidence
 from .model import MAX_BYTES, Reject, digest, versions
 from .rules import check_cards, detect, fields
+from .structure import Finding, Registry
 from .tokens import Vault, locked
 
 
@@ -46,9 +47,10 @@ def validate(config):
         r"eng-[A-Za-z0-9_-]{1,48}", config["engagement_id"]
     ):
         raise ValueError("synthetic config required")
-    if any(config.get(k) for k in ("mask_hosts_and_ips", "mask_client_name", "name_list_files")):
+    if any(config.get(k) for k in ("mask_hosts_and_ips", "mask_client_name")):
         raise ValueError("configuration requires later stage")
     for field in (
+        "name_list_files",
         "domains_internal",
         "service_accounts",
         "site_addresses",
@@ -90,8 +92,18 @@ class Pipeline:
         if not re.fullmatch(r"[0-9a-f]{64}", self.config_sha):
             raise ValueError("invalid configuration digest")
         self.exporter = exporter or Markdown()
+        self.registry = None
+
+    def prepare(self, items):
+        registry = Registry(self.config)
+        with locked(self.root, self.config["engagement_id"]) as path:
+            registry.restore(Vault(path, self.config, self.key).records)
+        registry.prepare(list(items))
+        self.registry = registry
 
     def run(self, item):
+        if self.registry is None and self.config.get("name_list_files"):
+            raise ValueError("prepare roster first")
         if item.engagement != self.config["engagement_id"]:
             raise ValueError("engagement mismatch")
         start = time.monotonic()
@@ -111,20 +123,43 @@ class Pipeline:
                         raise Reject()
                     check_message(doc, self.config)
                     blocks = []
-                    for block, label in zip(doc.blocks, fields(doc), strict=True):
+                    plan = (
+                        self.registry.analyze(doc, detect)
+                        if self.registry
+                        else [
+                            [Finding(s, None) for s in detect(b.text, self.config, h)]
+                            for b, h in zip(doc.blocks, fields(doc), strict=True)
+                        ]
+                    )
+                    for block, findings in zip(doc.blocks, plan, strict=True):
                         pieces = []
                         cursor = 0
-                        for span in detect(block.text, self.config, label):
+                        for finding in findings:
+                            span = finding.span
                             pieces.append(block.text[cursor : span.start])
                             pieces.append(
-                                vault.issue(span.kind, block.text[span.start : span.end], fid)
+                                vault.issue(
+                                    span.kind,
+                                    block.text[span.start : span.end],
+                                    fid,
+                                    finding.anchor,
+                                    span.step,
+                                )
                             )
                             cursor = span.end
                         pieces.append(block.text[cursor:])
                         blocks.append(replace(block, text="".join(pieces)))
                     masked = replace(doc, blocks=tuple(blocks), relationships=())
                     return gate.release(
-                        self.root, item, doc, masked, vault, self.exporter, self.config_sha, start
+                        self.root,
+                        item,
+                        doc,
+                        masked,
+                        vault,
+                        self.exporter,
+                        self.config_sha,
+                        start,
+                        self.registry,
                     )
             except Reject as exc:
                 error = exc
@@ -168,15 +203,18 @@ def run_command(args):
             raise ValueError("invalid input")
         data = path.read_bytes()
         sha = digest(data)
-        if sha not in unique:
-            unique[sha] = Evidence(args.engagement, path.name, data)
+        name = path.relative_to(source).as_posix() if source.is_dir() else path.name
+        if sha not in unique or name in config.get("name_list_files", []):
+            unique[sha] = Evidence(args.engagement, name, data)
         else:
             try:
                 check_cards(path.name)
             except Reject:
-                unique[sha] = Evidence(args.engagement, path.name, data)
+                unique[sha] = Evidence(args.engagement, name, data)
     if not unique:
         raise ValueError("empty input")
-    blocked = sum(bool(pipeline.run(e).reason) for e in unique.values())
+    ordered = sorted(unique.values(), key=lambda e: e.name not in config.get("name_list_files", []))
+    pipeline.prepare(ordered)
+    blocked = sum(bool(pipeline.run(e).reason) for e in ordered)
     print(f"Released {len(unique) - blocked} | quarantined {blocked}")
     return 2 if blocked else 0

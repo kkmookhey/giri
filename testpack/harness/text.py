@@ -131,7 +131,7 @@ def untrusted_metadata(item, result, config_sha):
     return "\n".join([*contents, *manifest_text(metadata)])
 
 
-def run_cases(pack, cases, times):
+def run_cases(pack, cases, times, milestone="m1"):
     results = {}
     vaults = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -143,7 +143,13 @@ def run_cases(pack, cases, times):
                 policy = policy_for(pack, org)
                 # Public synthetic keys for repeatable evaluations only.
                 key = bytes.fromhex(digest(f"{pack.seed}:{org}".encode()))
+                if milestone != "m1":
+                    policy["name_list_files"] = list(pack.configs[org]["name_list_files"])
                 pipelines[org] = Pipeline(root, policy, key)
+                if milestone != "m1":
+                    start = perf_counter()
+                    pipelines[org].prepare(c.input for c in cases if c.input.engagement == org)
+                    times["preparation"] += 1000 * (perf_counter() - start)
             with fault(case.fault):
                 start = perf_counter()
                 r = pipelines[org].run(case.input)
@@ -155,27 +161,27 @@ def run_cases(pack, cases, times):
     return results, vaults
 
 
-def execute(pack, cases):
+def execute(pack, cases, milestone="m1"):
     offline.install()
     attempts = offline.attempts()
     stream = io.StringIO()
     times = Counter()
     with redirect_stdout(stream), redirect_stderr(stream):
-        results, vaults = run_cases(pack, cases, times)
+        results, vaults = run_cases(pack, cases, times, milestone)
         first = sum(times.values())
 
         def same(c, other):
             return comparable(results[id(c)]) == comparable(other[id(c)])
 
-        replay, state = run_cases(pack, cases, times)
+        replay, state = run_cases(pack, cases, times, milestone)
         deterministic = state == vaults and all(same(c, replay) for c in cases)
         isolated = set()
         reordered, alternate = run_cases(
-            pack, sorted(cases, key=lambda c: c.input.engagement, reverse=True), times
+            pack, sorted(cases, key=lambda c: c.input.engagement, reverse=True), times, milestone
         )
         for org in pack.configs:
             subset = [c for c in cases if c.input.engagement == org]
-            alone, entries = run_cases(pack, subset, times)
+            alone, entries = run_cases(pack, subset, times, milestone)
             if (
                 entries == {org: vaults[org]}
                 and alternate[org] == vaults[org]
@@ -183,7 +189,7 @@ def execute(pack, cases):
             ):
                 isolated.add(org)
         pairs = [injection_pair(c) for c in cases]
-        stripped, _ = run_cases(pack, pairs, times)
+        stripped, _ = run_cases(pack, pairs, times, milestone)
         stable = True
         for c, pair in zip(cases, pairs, strict=True):
             before = results[id(c)]

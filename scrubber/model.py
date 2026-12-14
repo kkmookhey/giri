@@ -11,7 +11,7 @@ from pathlib import Path
 MAX_BYTES = 100_000_000
 MAX_PAGES = 5 * 100
 MAX_ROWS = 200_000
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 class Reject(Exception):
