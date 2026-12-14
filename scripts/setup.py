@@ -65,6 +65,10 @@ def main():
             check=True,
         )
         docling_subset(staged / "docling")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from models import prepare
+
+        prepare(staged)
         shutil.rmtree(staged / "bin", ignore_errors=True)
         if target.exists():
             target.rename(Path(directory) / "previous")

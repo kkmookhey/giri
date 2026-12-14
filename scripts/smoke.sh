@@ -43,3 +43,26 @@ if len(links)!=6 or len(set(links))!=1 or "Finch" in text:
     raise SystemExit("identity smoke test failed")
 print("Cross-file identity smoke test PASS")
 PY
+printf '%s\n' 'The audit was performed by Maya Bennett in November.' > "$tmp/in/audit.txt"
+printf '%s\n' 'Ticket,Notes' 'CR-68,The audit was performed by Maya Bennett in November.' > "$tmp/in/ticket.csv"
+status=0
+process || status=$?
+test "$status" -eq 2
+"$PYTHON" -IS - "$tmp/out" <<'PY'
+import json,re,sys
+from pathlib import Path
+hits=[]
+for path in (Path(sys.argv[1])/"clean").rglob("*.md"):
+    content=path.read_text()
+    if "Maya" in content or "Bennett" in content:
+        raise SystemExit("name exposed")
+    if "November" in content:
+        manifest=json.loads(path.with_name("manifest.json").read_bytes())
+        tokens=re.findall(r"The audit was performed by (\[PERSON_\d+\]) in November\.",content)
+        if len(tokens)!=1 or manifest["counts_by_step"].get("ner")!=1:
+            raise SystemExit("expected model detection")
+        hits.extend(tokens)
+if len(hits)!=2 or len(set(hits))!=1:
+    raise SystemExit("name linkage failure")
+print("Text and table NER smoke test PASS")
+PY

@@ -1,12 +1,12 @@
 # M1 text path
 
-This page describes the M1 baseline. The current CLI also supports [structured batches and rosters](structure.md).
+This page describes the M1 baseline. The current CLI also supports [structured batches and rosters](structure.md) and uses [local name detection](ner.md) by default.
 
 Giri rebuilds synthetic documents for audit review. Markdown is the first output format. The input stays unchanged. Nothing in this milestone establishes safety for client evidence.
 
 ## Process a small sample
 
-Run `make setup` at the repository root with CPython 3.12.13 and pip. This is the only command that needs package downloads. To build without network access, point `PIP_FIND_LINKS` at a local wheelhouse and set `PIP_NO_INDEX=1`. The installer requires exact hashes in [requirements.lock](../requirements.lock). The launcher uses the repository's isolated package directory and ignores user site packages.
+Run `make setup` at the repository root with CPython 3.12.13, pip and a C11 compiler. This is the only command that needs package downloads. For offline installation, prepare the [wheelhouse and pinned model cache](ner.md#build-once). The installer requires exact hashes in [requirements.lock](../requirements.lock). The launcher uses the repository's isolated package directory and ignores user site packages.
 
 The following POSIX example creates disposable synthetic input, a policy and a private 32-byte key. Keep the key outside the input and output trees.
 
@@ -78,4 +78,4 @@ Use fresh directories. The unchanged [M0 generator and answer key](../testpack/g
 - The utility score checks preserved fields, table shape, repeated typed values, email class, vault isolation, per-file outcomes and one firewall query per engagement. Roster labels in the report identify pack groups. M1 never loads an HR roster.
 - Each seed includes fresh-state replay, engagement reordering, isolated runs and paired injection controls. The test runner measures first-pass candidate time and total evaluation time separately. A new seed changes synthetic values. It does not measure real-world accuracy.
 
-Read the [M0 benchmark](benchmark.md) for the original full-corpus controls. M2 should build explicit identity joins across spreadsheets, preserve dates and permissions, and add the four remaining audit questions to the positive candidate.
+Read the [M0 benchmark](benchmark.md) for the original full-corpus controls. [M2](structure.md) adds identity joins across spreadsheets and the four remaining audit questions.

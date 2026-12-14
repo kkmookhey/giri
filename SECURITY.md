@@ -1,6 +1,6 @@
 # Security and data handling
 
-Giri handles synthetic examples only. Read the [M1 scope and limitations](docs/text-path.md#coverage-and-limits) before running it. The pass-through candidate exposes the original contents. Keep real evidence out of the repository, command line, reports, issues and pull requests.
+Giri handles synthetic examples only. Read the [text extraction limits](docs/text-path.md#coverage-and-limits) and [model limitations](docs/ner.md#interpret-the-results) before running it. The pass-through candidate exposes the original contents. Keep real evidence out of the repository, command line, reports, issues and pull requests.
 
 Report security concerns privately through [GitHub security advisories](https://github.com/kkmookhey/giri/security/advisories/new). Include the code revision, synthetic seed, affected component, expected outcome and observed counts. Never attach raw evidence, credentials, vault entries or client identifiers.
 

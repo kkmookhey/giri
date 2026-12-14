@@ -11,7 +11,7 @@ permissions:
 jobs:
   cumulative:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +38,11 @@ jobs:
           (cd dist && sha256sum -c *.zip.sha256)
           unpacked="$(mktemp -d)"
           unzip -q dist/*.zip -d "$unpacked"
-          make -C "$unpacked/giri-m2" bundle
-          cmp dist/*.zip "$unpacked"/giri-m2/dist/*.zip
-          "$unpacked/giri-m2/scrub" demo
-          mkdir -p "$unpacked/giri-m2/build"
-          cp -R build/deps "$unpacked/giri-m2/build/deps"
-          make -C "$unpacked/giri-m2" smoke
+          make -C "$unpacked/giri-m3" bundle
+          cmp dist/*.zip "$unpacked"/giri-m3/dist/*.zip
+          "$unpacked/giri-m3/scrub" demo
+          mkdir -p "$unpacked/giri-m3/build"
+          cp -R build/deps "$unpacked/giri-m3/build/deps"
+          cp -R build/models "$unpacked/giri-m3/build/models"
+          make -C "$unpacked/giri-m3" smoke
           OFFLINE

@@ -94,11 +94,17 @@ class Pipeline:
         self.exporter = exporter or Markdown()
         self.registry = None
 
-    def prepare(self, items):
+    def prepare(self, items, *, milestone="m2"):
         registry = Registry(self.config)
         with locked(self.root, self.config["engagement_id"]) as path:
             registry.restore(Vault(path, self.config, self.key).records)
         registry.prepare(list(items))
+        if milestone == "m3":
+            from .ner import Ensemble
+
+            registry.ensemble = Ensemble()
+        elif milestone != "m2":
+            raise ValueError("unsupported batch mode")
         self.registry = registry
 
     def run(self, item):
@@ -214,7 +220,7 @@ def run_command(args):
     if not unique:
         raise ValueError("empty input")
     ordered = sorted(unique.values(), key=lambda e: e.name not in config.get("name_list_files", []))
-    pipeline.prepare(ordered)
+    pipeline.prepare(ordered, milestone=args.milestone)
     blocked = sum(bool(pipeline.run(e).reason) for e in ordered)
     print(f"Released {len(unique) - blocked} | quarantined {blocked}")
     return 2 if blocked else 0

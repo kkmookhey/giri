@@ -184,6 +184,15 @@ def assert_batch(report, code, seed, pack, milestone):
     def passed(n):
         return dict(correct=n, total=n)
 
+    if milestone == "m3":
+        control = r["ner_controls"]
+        require(control["passed"] and control["baseline"] == dict(total=36, correct=0))
+        require(control["released"] == passed(36))
+        require(control["by_group"] == {k: passed(12) for k in ("Indian", "Arabic", "Western")})
+        require(control["by_format"] == {k: passed(18) for k in ("txt", "csv")})
+        require(set(control["models"]) == {"privacy_filter", "gliner_pii"})
+        require(all(0 < q["correct"] <= q["total"] == 18 for q in control["models"].values()))
+
     leak, u = r["leak"], r["utility"]
     vals = [v for c in cases if not c.reason for v in c.values if v["class"] == "must_remove"]
     require(leak["leaked"] == 0 and not leak["leaked_ids"])
@@ -233,7 +242,7 @@ def gate():
                 ["eval", "--milestone", "m1", "--pack", str(pack), "--report", str(text_report)]
             )
             assert_text(text_report, status, seed, pack)
-            for milestone in ("m2",):
+            for milestone in ("m2", "m3"):
                 batch = out / (tag + "-" + milestone)
                 status = main(
                     ["eval", "--milestone", milestone, "--pack", str(pack), "--report", str(batch)]
@@ -246,7 +255,7 @@ def gate():
         f"M0 gate PASS | two expected evaluation failures | reports in {out.relative_to(Path.cwd())}"
     )
 
-    print("Cumulative M2 gate PASS | development and fresh seed")
+    print("Cumulative M3 gate PASS | development and fresh seed")
 
 
 if __name__ == "__main__":

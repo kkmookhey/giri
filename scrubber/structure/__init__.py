@@ -115,6 +115,7 @@ class Registry:
         self.lengths = set()
         self.initials = defaultdict(set)
         self.pinned = set()
+        self.ensemble = None
 
     def restore(self, records):
         """Restore joins from an authenticated vault without treating it as a name list."""
@@ -268,13 +269,22 @@ class Registry:
                 raise Reject("convert_failed", 4)
             if roots:
                 context[group] = next(iter(roots))
-        return [
+        base = [
             [
                 Finding(s, self.resolve(s.kind, b.text[s.start : s.end], context.get(group)))
                 for s, group in spans
             ]
             for b, spans in zip(doc.blocks, plans, strict=True)
         ]
+
+        if self.ensemble is None:
+            return base
+        try:
+            return self.ensemble.enrich(doc, self, base)
+        except (Reject, TimeoutError):
+            raise
+        except Exception:
+            raise Reject("model_error", 5) from None
 
     def prepare(self, items):
         requested = self.config.get("name_list_files", [])

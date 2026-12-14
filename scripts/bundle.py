@@ -6,6 +6,8 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 FILES = (
+    ".dockerignore",
+    "Dockerfile",
     ".github/ISSUE_TEMPLATE/regression.md",
     ".github/pull_request_template.md",
     ".github/workflows/gate.yml",
@@ -18,11 +20,15 @@ FILES = (
     "SECURITY.md",
     "THIRD-PARTY.md",
     "docs/benchmark.md",
+    "docs/ner.md",
     "docs/structure.md",
     "docs/text-path.md",
+    "models.lock",
     "pyproject.toml",
+    "requirements-cuda.lock",
     "requirements.lock",
     "scripts/bundle.py",
+    "scripts/models.py",
     "scripts/offline",
     "scripts/setup.py",
     "scripts/smoke.sh",
@@ -37,6 +43,10 @@ FILES = (
     "scrubber/intake/sheets.py",
     "scrubber/interface.py",
     "scrubber/model.py",
+    "scrubber/ner/__init__.py",
+    "scrubber/ner/models.py",
+    "scrubber/ner/native.py",
+    "scrubber/ner/runtime.c",
     "scrubber/pipeline.py",
     "scrubber/rules/__init__.py",
     "scrubber/structure/__init__.py",
@@ -49,6 +59,7 @@ FILES = (
     "testpack/generator/people.py",
     "testpack/harness/__init__.py",
     "testpack/harness/joins.py",
+    "testpack/harness/names.py",
     "testpack/harness/report.py",
     "testpack/harness/run.py",
     "testpack/harness/scoring.py",
@@ -65,13 +76,14 @@ FILES = (
     "tests/test_m1.py",
     "tests/test_m1_gate.py",
     "tests/test_m2.py",
+    "tests/test_m3.py",
     "tests/test_scoring.py",
 )
 
 
 def source_zip(root: Path, *, milestone="m0") -> bytes:
     """Normalize timestamps and modes. Store uncompressed for cross-host repeatability."""
-    if milestone not in {"m0", "m1", "m2"}:
+    if milestone not in {"m0", "m1", "m2", "m3"}:
         raise ValueError("invalid milestone")
     buffer = io.BytesIO()
     with ZipFile(buffer, "w") as out:
@@ -104,13 +116,13 @@ def save(path: Path, data: bytes):
 
 
 def main():
-    data = source_zip(Path("."), milestone="m2")
+    data = source_zip(Path("."), milestone="m3")
     digest = hashlib.sha256(data).hexdigest()
     out = Path("dist")
     if out.is_symlink():
         raise ValueError("invalid artifact directory")
     out.mkdir(exist_ok=True)
-    target = out / f"giri-m2-{digest[:12]}.zip"
+    target = out / f"giri-m3-{digest[:12]}.zip"
     save(target, data)
     save(target.with_suffix(".zip.sha256"), f"{digest}  {target.name}\n".encode())
     print(f"Source bundle | {len(FILES)} files | {target}")

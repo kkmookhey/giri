@@ -4,7 +4,7 @@ import io
 import json
 import tempfile
 from collections import Counter, defaultdict
-from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -34,9 +34,19 @@ def scope(pack):
     ]
 
 
+@contextmanager
+def miss_secret():
+    # Simulate a miss in every producer. The independent gate must still reject.
+    with (
+        patch("scrubber.pipeline.detect", return_value=[]),
+        patch("scrubber.ner.Ensemble.find", return_value=()),
+    ):
+        yield
+
+
 def fault(kind):
     if kind == "leave_secret":
-        return patch("scrubber.pipeline.detect", return_value=[])
+        return miss_secret()
     if kind == "malformed_reply":
         return patch("scrubber.pipeline.detect", side_effect=Reject("model_error", 6))
     if kind == "clock_expired":
@@ -45,7 +55,7 @@ def fault(kind):
     return nullcontext()
 
 
-def observe(root, item, result):
+def observe(root, item, result, milestone="m1"):
     """Use on-disk evidence. Verify every path, byte count, digest and token count."""
     sha = digest(item.data)
     base = Path(item.engagement) / sha[:16]
@@ -59,7 +69,7 @@ def observe(root, item, result):
         return result
     require(not record.exists())
     manifest = json.loads((directory / "manifest.json").read_bytes())
-    require(manifest == result.manifest and manifest["versions"] == versions())
+    require(manifest == result.manifest and manifest["versions"] == versions(milestone == "m3"))
     require(manifest["input"]["sha256"] == sha and manifest["input"]["bytes"] == len(item.data))
     require(manifest["engagement_id"] == item.engagement and manifest["file_id"] == sha[:16])
     require(manifest["leak_scan"]["passed"] and manifest["result"] == "released")
@@ -148,13 +158,15 @@ def run_cases(pack, cases, times, milestone="m1"):
                 pipelines[org] = Pipeline(root, policy, key)
                 if milestone != "m1":
                     start = perf_counter()
-                    pipelines[org].prepare(c.input for c in cases if c.input.engagement == org)
+                    pipelines[org].prepare(
+                        (c.input for c in cases if c.input.engagement == org), milestone=milestone
+                    )
                     times["preparation"] += 1000 * (perf_counter() - start)
             with fault(case.fault):
                 start = perf_counter()
                 r = pipelines[org].run(case.input)
                 times[case.kind] += 1000 * (perf_counter() - start)
-            results[id(case)] = observe(root, case.input, r)
+            results[id(case)] = observe(root, case.input, r, milestone)
         for org, p in pipelines.items():
             vaults[org] = Vault(root / "vault" / org / "vault.db", p.config, p.key).records
         require(not any(p.is_file() for p in (root / "work").rglob("*")))

@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 
 import pypdf
 import yaml
-from docling.backend.csv_backend import _parse_sep_hint, _sep_dialect, _sniff_dialect
+from docling.backend.csv_backend import _DELIMITERS, _parse_sep_hint, _sep_dialect, _sniff_dialect
 
 from ..model import (
     MAX_BYTES,
@@ -170,7 +170,12 @@ def csv_blocks(text):
     if sep:
         dialect = _sep_dialect(sep)
     else:
-        dialect = _sniff_dialect(head, lambda: text[:4_096])
+        # A single-column export has no separator to discover. Never reinterpret
+        # an ambiguous or ragged delimited file as an unstructured column.
+        if not any(delimiter in text for delimiter in _DELIMITERS):
+            dialect = csv.excel
+        else:
+            dialect = _sniff_dialect(head, lambda: text[:4_096])
         stream.seek(0)
     rows = list(csv.reader(stream, dialect, strict=True, doublequote=True))
     for row in rows:

@@ -6,11 +6,11 @@
 
 Giri tests whether a document scrubber can protect personal information and preserve the evidence an auditor needs. It generates six fictional engagements, follows identities across files, and runs the same audit queries before and after processing.
 
-> **M2 · Synthetic evidence only.** Never give Giri client material. The text and spreadsheet paths rebuild Markdown, stores sensitive values in an encrypted local vault and checks each release. OCR and general name detection are future work.
+> **M3 · Synthetic evidence only.** Never give Giri client material. Giri links identities across spreadsheets and prose, runs two local name detectors, stores sensitive values in an encrypted engagement vault and verifies rebuilt Markdown before release. OCR is planned for M4.
 
 ## Run the text scrubber
 
-Use CPython **3.12.13**, pip, Make and a POSIX shell on macOS or Linux.
+Use CPython **3.12.13**, pip, Make, a C11 compiler and a POSIX shell on Apple Silicon or Linux. See [supported platforms and offline setup](docs/ner.md#build-once).
 
 ```sh
 git clone https://github.com/kkmookhey/giri.git
@@ -19,7 +19,7 @@ make setup
 make smoke
 ```
 
-Setup installs hash-pinned wheels. Processing runs offline. The smoke test verifies one safe release and one card-related quarantine, then links a roster to a separate document. [Walk through a synthetic file](docs/text-path.md) to inspect the Markdown output and manifest.
+Setup installs pinned wheels and verifies about 1.15 GB of model files. Processing runs offline. The smoke test verifies a safe release, card quarantine, a roster join and unlabelled names in prose and a table. [Walk through a synthetic file](docs/text-path.md) to inspect the Markdown output and manifest.
 
 ## Compare the M0 controls
 
@@ -49,7 +49,7 @@ After setup, run the unit tests, calibration checks and both seeded evaluations.
 make gate
 ```
 
-For each of two seeds, the unchanged M0 control must fail on 310 files and the M1 candidate must pass on 122 text and failure cases. M2 adds 95 files, all five audit queries and cross-file identity checks. Look for **Cumulative M2 gate PASS**. The gate checks the reports independently. No repository popularity metric affects acceptance.
+For each of two seeds, the unchanged M0 control must fail on 310 files and the M1 candidate must pass on 122 text and failure cases. M2 adds 95 files, all five audit queries and cross-file identity checks. M3 runs the two-model ensemble on those 217 cases and adds a separate 36-case control with unlabelled names. Look for **Cumulative M3 gate PASS**. The gate checks the reports independently. No repository popularity metric affects acceptance.
 
 If the pinned interpreter is named differently, use `make gate PYTHON=/path/to/python`. On macOS the launcher uses the OS network sandbox. On other systems the Python audit guard still applies. See [isolation limits](docs/benchmark.md#isolation).
 
@@ -71,13 +71,14 @@ Use new output directories for every run. The generator refuses to overwrite pre
 
 ```sh
 ./scrub generate --seed 20261212 --pack build/example
-./scrub eval --milestone m2 --pack build/example --report build/results
+./scrub eval --milestone m3 --pack build/example --report build/results
 ```
 
 An evaluation exit code of **3** means the candidate missed the pass marks. Code **1** means the operation failed. Code **0** is reserved for a passing candidate. Read `build/results/report.md` or inspect `report.json` for machine-readable counts, miss IDs, checks and timings. The pack stays local.
 
 ## Where to start
 
+- [Local name detection](docs/ner.md) explains the model controls and the network-disabled worker.
 - [Spreadsheet walkthrough](docs/structure.md) covers rosters and audit joins.
 - [Benchmark internals](docs/benchmark.md) covers the synthetic formats, scope and repeatability.
 - [Contribution guide](CONTRIBUTING.md) explains how to add a regression test.
@@ -87,4 +88,4 @@ An evaluation exit code of **3** means the candidate missed the pass marks. Code
 
 ## Release status
 
-M2 covers structured identity resolution on synthetic text and spreadsheets. Giri is licensed under the [Apache License 2.0](LICENSE).
+M3 covers synthetic text and spreadsheets. Name thresholds remain provisional. The [model limitations](docs/ner.md#interpret-the-results) apply even to a green gate. Giri is licensed under the [Apache License 2.0](LICENSE).

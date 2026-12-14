@@ -50,6 +50,8 @@ class Markdown:
             f'file_id: "{file_id}"',
             f"source_type: {document.kind}",
             f"scrubber: {VERSION}",
+            "synthetic: true",
+            f"pipeline: {document.pipeline}",
             "---",
             "",
         ]

@@ -1,0 +1,54 @@
+{
+  "gliner_pii": {
+    "files": {
+      "gliner_config.json": {
+        "sha256": "e33d3da38e0d369fa7574668d3798ca6c7d2b23cba7d628507112eeb426aaccb",
+        "size": 3902
+      },
+      "onnx/model_quint8.onnx": {
+        "sha256": "0514c8fd86d0513ce5351a3267f132b57d5bcd8f99a90d43cde1228092881d19",
+        "size": 196757174
+      },
+      "tokenizer.json": {
+        "sha256": "ee028763434d18611c1c36356ea1d050e90a9fa94ede57fac48b39f85f818ad1",
+        "size": 8649232
+      }
+    },
+    "license": "Apache-2.0",
+    "repo": "knowledgator/gliner-pii-base-v1.0",
+    "revision": "61726e0ad791dcab3e29339bbec3ad42ded65641"
+  },
+  "ort_header": {
+    "sha256": "d683537d0fdc29e977b5520f7f15d87a0ac212ae6d94fa9be8893a52655621ae",
+    "size": 275409,
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.1/include/onnxruntime/core/session/onnxruntime_c_api.h",
+    "version": "1.22.1"
+  },
+  "privacy_filter": {
+    "files": {
+      "config.json": {
+        "sha256": "b2b26a4a4a000639ad30b0c264adbefe365bdb567fbd7bb27303b8c438375bd1",
+        "size": 3039
+      },
+      "onnx/model_q4.onnx": {
+        "sha256": "8f7dee8b46d096f052b359375dfba5d983cc4d18c44a783bf548615c472f8dea",
+        "size": 160219
+      },
+      "onnx/model_q4.onnx_data": {
+        "sha256": "f30998e28c71c5374cc7e8b7de8f0f83e981592c0c2d652d2ad4928454dbb496",
+        "size": 917120144
+      },
+      "tokenizer.json": {
+        "sha256": "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3",
+        "size": 27868174
+      },
+      "viterbi_calibration.json": {
+        "sha256": "bbc8611ef08a55ed72d64856cbbbb9a91db8dfa881f0a92e2afbad6e4bbc775a",
+        "size": 372
+      }
+    },
+    "license": "Apache-2.0",
+    "repo": "openai/privacy-filter",
+    "revision": "7ffa9a043d54d1be65afb281eddf0ffbe629385b"
+  }
+}

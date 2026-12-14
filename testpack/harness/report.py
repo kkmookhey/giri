@@ -12,6 +12,13 @@ def summary(r):
     leak, util = r["leak"], r["utility"]
     total = sum(c["total"] for c in leak["by_type"].values())
     if r.get("candidate") in {"m2", "m3"}:
+        supplemental = []
+        if "ner_controls" in r:
+            ner = r["ner_controls"]
+            supplemental = [
+                f"Unlabelled names | M2 {fraction(ner['baseline'])} | M3 {fraction(ner['released'])} | text {fraction(ner['by_format']['txt'])} | cells {fraction(ner['by_format']['csv'])}",
+                f"Model probes | Privacy Filter {fraction(ner['models']['privacy_filter'])} | GLiNER {fraction(ner['models']['gliner_pii'])}",
+            ]
         return "\n".join(
             [
                 f"{r['candidate'].upper()} | seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
@@ -19,6 +26,7 @@ def summary(r):
                 f"     | names with roster {fraction(leak['names']['listed'])} | without roster {fraction(leak['names']['unlisted'])} | reviewer added {leak['reviewer_added']}",
                 f"Utility | preserved {fraction(util['survival'])} | consistent identities {fraction(util['consistency'])} | consistent values {fraction(util['values'])}",
                 f"        | isolated {fraction(util['isolation'])} | audit joins {fraction(util['joins'])} | outcomes {fraction(util['outcomes'])}",
+                *supplemental,
             ]
         )
     if r.get("candidate") == "m1":

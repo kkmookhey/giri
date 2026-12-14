@@ -213,7 +213,7 @@ def score(pack, cases, observed, milestone):
         candidate=milestone,
         seed=pack.seed,
         files=len(cases),
-        versions=versions(),
+        versions=versions(milestone == "m3"),
         scope=dict(Counter(c.kind for c in cases)),
         checks=checks,
         marks=marks,
@@ -251,5 +251,11 @@ def evaluate_batch(pack, milestone="m2"):
     start = perf_counter()
     cases = selected(pack)
     r = score(pack, cases, execute(pack, cases, milestone), milestone)
+    if milestone == "m3":
+        from .names import controls
+
+        r["ner_controls"] = controls(pack.seed)
+        r["checks"]["unlabelled_names"] = r["ner_controls"]["passed"]
+        r["passed"] &= r["checks"]["unlabelled_names"]
     r["timings_ms"]["total"] = round(1000 * (perf_counter() - start), 3)
     return r

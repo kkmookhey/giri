@@ -25,3 +25,18 @@ The build uses pip from the host Python installation. [The lockfile](requirement
 | [pycparser](https://pypi.org/project/pycparser/3.12/) | 3.12 | BSD-3-Clause | cffi dependency |
 
 The installed Docling subset keeps the upstream archive limit and table span modules, the standalone functions from the CSV backend, base exceptions and package initializers. Setup removes imports and class definitions for the unused conversion and OCR stacks, preserving upstream headers and the MIT notice. Changes to those source boundaries require review when updating the pin. The full conversion stack pulls in packages outside the approved license set. Giri does not initialize DocumentConverter, download models or use network-enabled backends. The [text adapters](scrubber/intake/__init__.py) also accept local DoclingDocument JSON. Fixed-format recognizers are implemented locally without installing Presidio or an NLP runtime.
+
+## M2 and M3
+
+M2 uses the M1 runtime and the standard library. M3 adds the following pinned artifacts. The [build helper](scripts/models.py) stages and verifies them before processing. Our source bundle contains no pretrained assets or third-party binaries.
+
+| Artifact | Version or revision | License | Use |
+|---|---|---|---|
+| [OpenAI Privacy Filter](https://huggingface.co/openai/privacy-filter/tree/7ffa9a043d54d1be65afb281eddf0ffbe629385b) | `7ffa9a043d54d1be65afb281eddf0ffbe629385b` | Apache-2.0 | Quantized ONNX graph, data, tokenizer and decoding configuration |
+| [Knowledgator GLiNER PII](https://huggingface.co/knowledgator/gliner-pii-base-v1.0/tree/61726e0ad791dcab3e29339bbec3ad42ded65641) | `61726e0ad791dcab3e29339bbec3ad42ded65641` | Apache-2.0 | Quantized ONNX graph, tokenizer and span configuration |
+| [Hugging Face Tokenizers](https://github.com/huggingface/tokenizers/blob/main/LICENSE) | 0.23.3 | Apache-2.0 | Local tokenizer bindings |
+| [ONNX Runtime](https://pypi.org/project/onnxruntime/1.32.0/) | 1.32.0 | MIT | Native inference runtime |
+| [ONNX Runtime GPU](https://pypi.org/project/onnxruntime-gpu/1.32.0/) | 1.32.0 | MIT | Optional Linux native CUDA provider and matching runtime |
+| [ONNX Runtime C API](https://github.com/microsoft/onnxruntime/blob/v1.22.1/LICENSE) | 1.22.1 | MIT | Build-time header for the stable v22 ABI |
+
+The [model lock](models.lock) records the exact file set, byte lengths and checksums. The [extra wheel lock](requirements-cuda.lock) is used only for CUDA-capable builds. The [worker recipe](Dockerfile) pins both Python base images by digest. The host supplies the OS, compiler, and any GPU driver and CUDA libraries. Giri does not download driver or CUDA packages. The runtime uses a small C binding and local tokenizer files. It does not install a model hub client, the ONNX Python stack or model-supplied Python code. Model and native package updates require license review, new hashes and both seeded evaluations.

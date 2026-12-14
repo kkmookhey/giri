@@ -8,6 +8,7 @@ import stat
 import tempfile
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from ..tokens import atomic, private_dir
 
 
 def now():
-    return datetime.now(UTC).isoformat()
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def encode(value):
@@ -36,7 +37,7 @@ def inspect_outputs(artifacts, prefix):
     return outputs, dict(counts)
 
 
-def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, steps):
+def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, steps, ner):
     """Reopen bytes, recompute facts and check token provenance independently of the writer."""
     record = stage / "manifest.json"
     if record.is_symlink() or record.read_bytes() != encode(manifest):
@@ -62,7 +63,7 @@ def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, s
         name=fid,
         result="released",
         input=dict(sha256=sha, bytes=len(raw_input), type=document.kind),
-        versions=dict(versions()),
+        versions=dict(versions(ner)),
         config_sha256=config_sha,
         processed_at=saved["processed_at"],
         timings_ms={"total": duration},
@@ -194,6 +195,8 @@ def withdraw(root, engagement, fid):
 
 
 def release(root, item, original, document, vault, exporter, config_sha, start, registry):
+    ner = registry is not None and registry.ensemble is not None
+    document = replace(document, pipeline="m3" if ner else "m2" if registry else "m1")
     sha = digest(item.data)
     fid = sha[:16]
     prefix = Path("clean") / item.engagement / fid
@@ -224,14 +227,14 @@ def release(root, item, original, document, vault, exporter, config_sha, start, 
                 outputs=outputs,
                 counts=counts,
                 counts_by_step=steps,
-                versions=dict(versions()),
+                versions=dict(versions(ner)),
                 config_sha256=config_sha,
                 processed_at=now(),
                 timings_ms={"total": round((time.monotonic() - start) * 1000)},
                 leak_scan=dict(passed=True, checked_at=now()),
             )
             atomic(stage / "manifest.json", encode(manifest))
-            verify(stage, manifest, document, vault, token_log, item.data, config_sha, steps)
+            verify(stage, manifest, document, vault, token_log, item.data, config_sha, steps, ner)
         except (ValueError, KeyError, IndexError, TypeError, Reject):
             raise Reject("leak_scan_failed", 8) from None
         vault.save()
