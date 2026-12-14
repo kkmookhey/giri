@@ -85,4 +85,6 @@ class Markdown:
                 # Literal blocks keep untrusted links, HTML, and instructions inert.
                 lines.append(fence("\n".join(b.text for b in blocks)))
             lines.append("")
+        for index, ref in enumerate(document.images, 1):
+            lines.extend([f"![Redacted image {index}]({ref.reference})", ""])
         return (Artifact(file_id + ".md", "markdown", "\n".join(lines).encode()), *extras)

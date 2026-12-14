@@ -40,3 +40,34 @@ M2 uses the M1 runtime and the standard library. M3 adds the following pinned ar
 | [ONNX Runtime C API](https://github.com/microsoft/onnxruntime/blob/v1.22.1/LICENSE) | 1.22.1 | MIT | Build-time header for the stable v22 ABI |
 
 The [model lock](models.lock) records the exact file set, byte lengths and checksums. The [extra wheel lock](requirements-cuda.lock) is used only for CUDA-capable builds. The [worker recipe](Dockerfile) pins both Python base images by digest. The host supplies the OS, compiler, and any GPU driver and CUDA libraries. Giri does not download driver or CUDA packages. The runtime uses a small C binding and local tokenizer files. It does not install a model hub client, the ONNX Python stack or model-supplied Python code. Model and native package updates require license review, new hashes and both seeded evaluations.
+
+## M4 image processing
+
+[Model and header pins](models.lock) cover all four OCR files and the decoder source. The [build](scripts/models.py) checks their sizes and SHA-256 digests. The two model directories contribute 12,679,808 bytes. Both graphs use the same ONNX Runtime and selected execution provider as the name models.
+
+| Artifact | Pin | License | Use |
+|---|---|---|---|
+| [PaddlePaddle PP-OCRv5 mobile detection](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d) | `e6f4fa85f00e168c862bc462aebca69eef9b3d3d` | Apache-2.0 | Detector graph and preprocessing parameters |
+| [PaddlePaddle English PP-OCRv5 mobile recognition](https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/tree/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b) | `3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b` | Apache-2.0 | Recognition graph, alphabet and dimensions |
+| [stb_image](https://github.com/nothings/stb/blob/1da9ade1e66195252114f5da497f244704a6c58d/stb_image.h) | 2.34 at `1da9ade1e66195252114f5da497f244704a6c58d` | MIT option | In-memory PNG and JPEG decoding compiled into the native bridge |
+
+The two [print controls](docs/images.md#what-the-gate-measures) are synthetic screenshots rendered for this project. No font software is distributed. The bitmap reader and mask lettering use project-owned stroke definitions.
+
+### stb_image MIT notice
+
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

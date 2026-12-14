@@ -66,3 +66,29 @@ if len(hits)!=2 or len(set(hits))!=1:
     raise SystemExit("name linkage failure")
 print("Text and table NER smoke test PASS")
 PY
+mkdir "$tmp/images"
+cp tests/fixtures/print.jpg tests/fixtures/print.png "$tmp/images/"
+printf '%s\n' 'engagement_id: eng-print' 'synthetic: true' > "$tmp/print.yaml"
+./scrub run --config "$tmp/print.yaml" --engagement eng-print --key-file "$tmp/key" \
+    --in "$tmp/images" --out "$tmp/render"
+"$PYTHON" -IS - "$tmp/render/clean" <<'PY'
+import hashlib,json,re,sys
+from pathlib import Path
+notes=list(Path(sys.argv[1]).rglob("*.md"))
+if len(notes)!=2:
+    raise SystemExit("image count mismatch")
+for note in notes:
+    text=note.read_text()
+    if not all(k in text for k in ("2026-10-12", "[PERSON_", "[EMAIL_", "](image-1.png)")):
+        raise SystemExit("OCR text mismatch")
+    if re.search(r"mira|collins|example\.org",text,re.I):
+        raise SystemExit("OCR leak")
+    png=note.with_name("image-1.png").read_bytes()
+    manifest=json.loads(note.with_name("manifest.json").read_bytes())
+    images=[o for o in manifest["outputs"] if o["kind"]=="image"]
+    if len(images)!=1 or images[0]["sha256"]!=hashlib.sha256(png).hexdigest():
+        raise SystemExit("image hash mismatch")
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or not manifest["leak_scan"]["passed"]:
+        raise SystemExit("image verification failure")
+print("PNG and JPEG OCR smoke test PASS")
+PY

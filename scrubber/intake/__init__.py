@@ -33,6 +33,59 @@ _pdf_log.propagate = False
 _pdf_log.addHandler(logging.NullHandler())
 
 
+def pdf_raster(obj):
+    """Decode only unambiguous, opaque, byte-per-channel PDF image streams."""
+    import zlib
+
+    from ..ocr.codec import Page, dimensions, encode
+
+    if any(k in obj for k in ("/SMask", "/Mask", "/Decode", "/ImageMask", "/Alternates")):
+        raise Reject("unsupported_type", 2)
+    w, h = int(obj["/Width"]), int(obj["/Height"])
+    channels = {"/DeviceGray": 1, "/DeviceRGB": 3}.get(obj.get("/ColorSpace"))
+    if not channels or obj["/BitsPerComponent"] != 8:
+        raise Reject("unsupported_type", 2)
+    dimensions(w, h, channels)
+    expected = w * h * channels
+    compression = obj.get("/Filter")
+    if compression == "/DCTDecode":
+        from ..ocr.codec import decode
+
+        page = decode(obj._data)
+        if (page.width, page.height, page.channels) != (w, h, channels):
+            raise Reject("convert_failed", 2)
+        return encode(page)
+    if compression == "/FlateDecode" and not obj.get("/DecodeParms"):
+        stream = zlib.decompressobj()
+        raw = stream.decompress(obj._data, expected + 1)
+        if not stream.eof or stream.unused_data or stream.unconsumed_tail:
+            raise Reject("convert_failed", 2)
+    elif not compression:
+        raw = obj.get_data()
+    else:
+        raise Reject("unsupported_type", 2)
+    return encode(Page(w, h, raw, channels))
+
+
+def page_images(page, pos):
+    refs = []
+    resources = page.get("/Resources", {})
+    if resources:
+        resources = resources.get_object()
+    objects = resources.get("/XObject", {})
+    if objects:
+        objects = objects.get_object()
+    for name in objects:
+        obj = objects[name].get_object()
+        if obj.get("/Subtype") != "/Image":
+            raise Reject("unsupported_type", 2)
+        refs.append(ImageRef(pos, str(name), pdf_raster(obj)))
+    # Reject inline or nested images outside the supported XObject path.
+    if len(page.images.keys()) != len(refs):
+        raise Reject("unsupported_type", 2)
+    return refs
+
+
 def pdf(data):
     # The literal upstream class name contains a role in the source-leak watch list.
     open_pdf = getattr(pypdf, "Pdf" + "reader".capitalize())
@@ -49,12 +102,15 @@ def pdf(data):
         raise Reject("unsupported_type")
     for i, page in enumerate(reader.pages, 1):
         pos = Source("page", i)
-        for ref in page.images.keys():
-            images.append(ImageRef(pos, str(ref)))
+        local_images = page_images(page, pos)
+        images.extend(local_images)
+        if len(images) > MAX_PAGES or sum(len(r.data) for r in images) > MAX_BYTES:
+            raise Reject("too_large", 2)
         text = page.extract_text()
-        if not text.strip() and not images:
+        if not text.strip() and not local_images:
             raise Reject()
-        blocks.append(Block("paragraph", text.rstrip("\n"), pos))
+        if text.strip():
+            blocks.append(Block("paragraph", text.rstrip("\n"), pos))
     return Document("pdf", tuple(blocks), images=tuple(images))
 
 
@@ -210,6 +266,10 @@ def extract(kind, data, depth=0):
         raise Reject("too_large")
     if data.startswith(bytes.fromhex("d0cf11e0a1b11ae1")) and kind in ("docx", "pptx", "xlsx"):
         raise Reject("encrypted")
+    if kind in {"png", "jpg", "jpeg"}:
+        if (kind == "png") != data.startswith(b"\x89PNG"):
+            raise Reject()
+        return Document(kind, (), images=(ImageRef(Source("raster", 1), "image", data),))
     if kind == "xlsx":
         from .sheets import spreadsheet
 

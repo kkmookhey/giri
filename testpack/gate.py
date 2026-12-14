@@ -177,14 +177,16 @@ def assert_batch(report, code, seed, pack, milestone):
     require(code == 0 and r["candidate"] == milestone and r["seed"] == seed and r["passed"] is True)
     require(r["pack_sha256"] == digest((pack / "pack.json").read_bytes()))
     require((report / "report.md").read_text() == markdown(r))
-    cases = selected(load(pack))
-    require(len(cases) == r["files"] == 217 and r["scope"] == Counter(c.kind for c in cases))
+    images = milestone == "m4"
+    cases = load(pack).cases if images else selected(load(pack))
+    require(len(cases) == r["files"] == (310 if images else 217))
+    require(r["scope"] == Counter(c.kind for c in cases))
     require(all(r["checks"].values()) and all(r["marks"].values()))
 
     def passed(n):
         return dict(correct=n, total=n)
 
-    if milestone == "m3":
+    if milestone in {"m3", "m4"}:
         control = r["ner_controls"]
         require(control["passed"] and control["baseline"] == dict(total=36, correct=0))
         require(control["released"] == passed(36))
@@ -197,7 +199,20 @@ def assert_batch(report, code, seed, pack, milestone):
     vals = [v for c in cases if not c.reason for v in c.values if v["class"] == "must_remove"]
     require(leak["leaked"] == 0 and not leak["leaked_ids"])
     require(leak["by_type"] == {k: passed(n) for k, n in Counter(v["type"] for v in vals).items()})
-    require(leak["cards"] == passed(4) and u["by_reason"]["card_number"] == passed(7))
+    if images:
+        require(r["checks"]["image_artifacts"])
+        require(r["checks"]["proportional_print"] and r["print_controls"] == passed(2))
+        require(leak["cards"] == passed(6) and u["by_reason"]["card_number"] == passed(9))
+        reasons = Counter(c.reason for c in cases if c.reason)
+        require(len(reasons) == 12 and u["by_reason"] == {k: passed(n) for k, n in reasons.items()})
+        boxes = Counter(
+            v["class"] for c in cases if not c.reason for v in c.values if "bbox" in v["where"]
+        )
+        require(boxes == {"must_remove": 264, "must_survive": 528})
+        require(leak["image_coverage"] == passed(boxes["must_remove"]))
+        require(u["image_preservation"] == passed(boxes["must_survive"]))
+    else:
+        require(leak["cards"] == passed(4) and u["by_reason"]["card_number"] == passed(7))
     require(set(leak["first_found"]) >= {"structure", "rules", "rebuild"})
     require(sum(v["total"] for v in leak["first_found"].values()) == len(vals))
     require(u["consistency"] == passed(sum("identity" in v and not hidden(v) for v in vals)))
@@ -242,7 +257,7 @@ def gate():
                 ["eval", "--milestone", "m1", "--pack", str(pack), "--report", str(text_report)]
             )
             assert_text(text_report, status, seed, pack)
-            for milestone in ("m2", "m3"):
+            for milestone in ("m2", "m3", "m4"):
                 batch = out / (tag + "-" + milestone)
                 status = main(
                     ["eval", "--milestone", milestone, "--pack", str(pack), "--report", str(batch)]
@@ -255,7 +270,7 @@ def gate():
         f"M0 gate PASS | two expected evaluation failures | reports in {out.relative_to(Path.cwd())}"
     )
 
-    print("Cumulative M3 gate PASS | development and fresh seed")
+    print("Cumulative M4 gate PASS | development and fresh seed")
 
 
 if __name__ == "__main__":

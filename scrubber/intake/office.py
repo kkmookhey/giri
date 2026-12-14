@@ -1,4 +1,4 @@
-"""Docling archive and grid primitives with strict, text-only OOXML adapters."""
+"""Docling archive and grid primitives with strict OOXML text and media adapters."""
 
 import re
 from io import BytesIO
@@ -116,11 +116,23 @@ def office(kind, data):
                     kind_name = e.attrib["Type"].rsplit("/", 1)[-1]
                     rels.append(Relationship(name, e.attrib["Target"], kind_name, e.attrib["Id"]))
                     if kind_name == "image":
-                        images.append(ImageRef(Source(name), e.attrib["Target"]))
+                        if e.get("TargetMode") == "External":
+                            raise Reject("unsupported_type", 2)
         elif "/media/" in name:
-            images.append(ImageRef(Source(name), name))
+            images.append(ImageRef(Source(name), name, raw))
         else:
             raise Reject("unsupported_type")
+    import posixpath
+
+    targets = {
+        posixpath.normpath(
+            posixpath.join(posixpath.dirname(posixpath.dirname(r.parent)), r.target)
+        ).lstrip("/")
+        for r in rels
+        if r.kind == "image"
+    }
+    if not targets.issubset({ref.reference for ref in images}):
+        raise Reject("unsupported_type", 2)
     if kind == "docx":
         parts = ["word/document.xml"]
     else:

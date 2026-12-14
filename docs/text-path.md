@@ -1,6 +1,6 @@
 # M1 text path
 
-This page describes the M1 baseline. The current CLI also supports [structured batches and rosters](structure.md) and uses [local name detection](ner.md) by default.
+This page describes the M1 baseline. The current CLI also supports [structured batches and rosters](structure.md) and uses [local name detection](ner.md) and [image processing](images.md) by default.
 
 Giri rebuilds synthetic documents for audit review. Markdown is the first output format. The input stays unchanged. Nothing in this milestone establishes safety for client evidence.
 
@@ -60,7 +60,7 @@ The manifest records input and output digests, byte count, type, step and token 
 | CSV | Docling dialect detection, cell-by-cell fixed rules and explicit labels. Recognized roster and HR columns stop pending M2. XLSX is outside M1. |
 | Plain text mail and chat | Parses plain EML headers and body. External display names are masked. Recognized internal senders or staff display names, ambiguous chat, MIME attachments and multipart content stop. |
 | ZIP | A single member can recurse through intake with depth and expansion bounds. Multi-member fan-out is deferred. |
-| Raster content | References remain in the intermediate document. Release stops pending the image pipeline. |
+| Raster content | References remain in the intermediate document. M1 stops release. M4 processes [supported local images](images.md#limits). |
 
 A successful run means the configured checks passed. It cannot rule out unknown secret formats, unlabeled names or addresses, embedded identifiers, multilingual ambiguity or inference from surviving evidence. Do not use this build to decide whether a real file may leave a protected environment. The local writer has no distributed transaction, key service, retention worker or process-level separation of duties. Process one engagement at a time on a trusted local POSIX filesystem. Workloads that require hostile-input isolation, automatic deletion or rehydration are out of scope.
 

@@ -116,6 +116,7 @@ class Registry:
         self.initials = defaultdict(set)
         self.pinned = set()
         self.ensemble = None
+        self.ocr = False
 
     def restore(self, records):
         """Restore joins from an authenticated vault without treating it as a name list."""
@@ -228,6 +229,13 @@ class Registry:
                     raise Reject("convert_failed", 4)
             if not index and (not block.table or (label and not kind)):
                 spans.extend(self.matches(text))
+                if block.kind == "ocr":
+                    # A spatially isolated complete field can be joined to a previously
+                    # typed identity. This does not create free-text aliases.
+                    for part in re.finditer(r"\S+(?: \S+)*", text):
+                        k = key("PERSON", part[0])
+                        if len(words(k[1])) >= 2 and self.claims.get(k):
+                            spans.append(Span(*part.span(), "PERSON", "structure"))
             spans = combine(spans)
             entries = []
             for s in spans:

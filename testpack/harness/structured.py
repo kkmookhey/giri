@@ -9,6 +9,7 @@ from scrubber.model import versions
 from testpack.formats import inspect_fixture
 from testpack.pack import digest
 
+from .images import Pixels
 from .joins import compare, table
 from .scoring import TARGETS, TOKEN, add, find_leaks, manifest_text, meets, rate, source_clean
 from .text import body, execute, policy_for, scope, untrusted_metadata
@@ -53,9 +54,23 @@ def score(pack, cases, observed, milestone):
     corpus = [logs]
     residual = [logs]
     joins = []
+    images = {}
+    image_coverage = rate()
+    image_preservation = rate()
+    raster = milestone == "m4"
+    if raster:
+        checks["image_artifacts"] = True
     for case in cases:
         r = results[id(case)]
         org = case.input.engagement
+        if raster:
+            if any("bbox" in v["where"] for v in case.values) and not case.reason:
+                view = images[id(case)] = Pixels(case.input, r)
+                checks["image_artifacts"] &= view.valid
+                corpus.append(view.transcript)
+                residual.append(view.transcript)
+            else:
+                checks["image_artifacts"] &= not r.images
         corpus.extend([r.text, *r.companions, *r.paths, *manifest_text(r.manifest)])
         policy = dict(policy_for(pack, org), name_list_files=pack.configs[org]["name_list_files"])
         residual.append(
@@ -118,11 +133,13 @@ def score(pack, cases, observed, milestone):
             field = rows[index].get(col) if col and 0 <= index < len(rows) else None
             if v["class"] == "must_survive":
                 if not c.reason:
-                    present = (
-                        field == val
-                        if col
-                        else any(line[where["column"] - 1 :] == val for line in lines)
-                    )
+                    if raster and "bbox" in where:
+                        present = images[id(c)].preserved(v)
+                        add(image_preservation, present)
+                    elif col:
+                        present = field == val
+                    else:
+                        present = any(line[where["column"] - 1 :] == val for line in lines)
                     add(kept, present)
                     if not present:
                         missing.append(v["id"])
@@ -133,6 +150,11 @@ def score(pack, cases, observed, milestone):
             if c.reason and ok and not hit:
                 continue
             safe = not hit and not r.reason
+            if raster and "bbox" in where and not c.reason:
+                covered = images[id(c)].covered(v)
+                add(image_coverage, covered)
+                safe &= covered
+                hit |= not covered
             if hit:
                 exposed.append(v["id"])
             add(types[typ], safe)
@@ -209,11 +231,14 @@ def score(pack, cases, observed, milestone):
         joins=meets(queries),
         outcomes=meets(outcomes),
     )
+    if raster:
+        marks["image_coverage"] = meets(image_coverage)
+        marks["image_preservation"] = meets(image_preservation, 99)
     return dict(
         candidate=milestone,
         seed=pack.seed,
         files=len(cases),
-        versions=versions(milestone == "m3"),
+        versions=versions(milestone in {"m3", "m4"}, raster),
         scope=dict(Counter(c.kind for c in cases)),
         checks=checks,
         marks=marks,
@@ -228,10 +253,11 @@ def score(pack, cases, observed, milestone):
             first_found=dict(steps),
             reviewer_added=0,
             cards=cards,
-            image_coverage=rate(),
+            image_coverage=image_coverage,
         ),
         utility=dict(
             survival=kept,
+            image_preservation=image_preservation,
             lost_ids=missing,
             consistency=consistent,
             values=values,
@@ -249,13 +275,19 @@ def score(pack, cases, observed, milestone):
 
 def evaluate_batch(pack, milestone="m2"):
     start = perf_counter()
-    cases = selected(pack)
+    cases = pack.cases if milestone == "m4" else selected(pack)
     r = score(pack, cases, execute(pack, cases, milestone), milestone)
-    if milestone == "m3":
+    if milestone in {"m3", "m4"}:
         from .names import controls
 
         r["ner_controls"] = controls(pack.seed)
         r["checks"]["unlabelled_names"] = r["ner_controls"]["passed"]
         r["passed"] &= r["checks"]["unlabelled_names"]
+    if milestone == "m4":
+        from .images import print_controls
+
+        r["print_controls"] = print_controls(pack.seed)
+        r["checks"]["proportional_print"] = meets(r["print_controls"])
+        r["passed"] &= r["checks"]["proportional_print"]
     r["timings_ms"]["total"] = round(1000 * (perf_counter() - start), 3)
     return r

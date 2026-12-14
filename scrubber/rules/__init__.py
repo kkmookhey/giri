@@ -202,6 +202,18 @@ def detect(text, config, header="", *, structured=False):
         (GOV, "GOVID", 0),
     ):
         for m in pattern.finditer(text):
+            # A delimited ticket ID can have a passport-shaped suffix. Only
+            # recognize an intact, explicitly labelled machine reference.
+            if (
+                pattern is GOV
+                and structured
+                and re.fullmatch(
+                    r"(?i)[ \t]*(?:reference|change|incident|case|ticket|finding|control|requirement)(?:[ _-]*(?:id|no))?[:= \t]+[A-Z]{2,12}-",
+                    text[text.rfind("\n", 0, m.start()) + 1 : m.start()],
+                )
+                and len(m[0]) == 8
+            ):
+                continue
             add(m, kind, group)
     for m in SSN.finditer(text):
         if 0 < int(m[1]) < 9 * 100 and int(m[1]) != 6 * 111 and int(m[2]) and int(m[3]):

@@ -82,11 +82,16 @@ def observe(root, item, result, milestone="m1", *, ticks=None):
         require(not directory.exists())
         saved = json.loads(record.read_bytes())
         require(saved["reason"] == result.reason and saved["file_id"] == sha[:16])
-        require(not any((result.text, result.paths, result.companions, result.manifest)))
+        require(
+            not any((result.text, result.paths, result.companions, result.images, result.manifest))
+        )
         return result
     require(not record.exists())
     manifest = json.loads((directory / "manifest.json").read_bytes())
-    require(manifest == result.manifest and manifest["versions"] == versions(milestone == "m3"))
+    require(
+        manifest == result.manifest
+        and manifest["versions"] == versions(milestone in ("m3", "m4"), milestone == "m4")
+    )
     require(manifest["input"]["sha256"] == sha and manifest["input"]["bytes"] == len(item.data))
     require(manifest["engagement_id"] == item.engagement and manifest["file_id"] == sha[:16])
     require(manifest["leak_scan"]["passed"] and manifest["result"] == "released")
@@ -95,15 +100,27 @@ def observe(root, item, result, milestone="m1", *, ticks=None):
     require({*paths, directory / "manifest.json"} == set(directory.iterdir()))
     counts = Counter()
     content = []
+    images = []
     for path, entry in zip(paths, outputs, strict=True):
         require(not path.is_symlink() and path.parent == directory)
         raw = path.read_bytes()
         require(digest(raw) == entry["sha256"])
+        if entry["kind"] == "image":
+            require(milestone == "m4" and path.name == f"image-{len(images) + 1}.png")
+            images.append(raw)
+            continue
         content.append(raw.decode())
         counts.update(t[0] for t in TOKEN.findall(content[-1]))
+    require(tuple(images) == result.images)
     require(counts == manifest["counts"] and content == [result.text, *result.companions])
     require(tuple(p["path"] for p in outputs) == result.paths)
-    disk = replace(result, text=content[0], companions=tuple(content[1:]), manifest=manifest)
+    disk = replace(
+        result,
+        text=content[0],
+        companions=tuple(content[1:]),
+        images=tuple(images),
+        manifest=manifest,
+    )
     if ticks is None:
         return disk
     require(len(ticks) == 2 and ticks[1] >= ticks[0])
@@ -162,9 +179,16 @@ def untrusted_metadata(item, result, config_sha):
     account(metadata["input"], "sha256", sha)
     account(metadata["input"], "bytes", len(item.data))
     contents = [result.text, *result.companions]
-    for i, (entry, text) in enumerate(zip(metadata["outputs"], contents, strict=True)):
-        account(entry, "sha256", digest(text.encode()))
-        name = f"table-{i}.csv" if i else fid + ".md"
+    blobs = [s.encode() for s in contents] + list(result.images)
+    for i, (entry, blob) in enumerate(zip(metadata["outputs"], blobs, strict=True)):
+        account(entry, "sha256", digest(blob))
+        name = (
+            f"image-{i - len(contents) + 1}.png"
+            if i >= len(contents)
+            else f"table-{i}.csv"
+            if i
+            else fid + ".md"
+        )
         account(entry, "path", f"clean/{item.engagement}/{fid}/{name}")
     if contents[0].startswith(f'---\nfile_id: "{fid}"\n'):
         contents[0] = contents[0].replace(fid, "", 1)
@@ -249,6 +273,7 @@ def execute(pack, cases, milestone="m1"):
                     without_instruction(body(before.text).encode()) == body(after.text).encode()
                     and before.reason == after.reason
                     and before.companions == after.companions
+                    and before.images == after.images
                 )
     return (
         results,

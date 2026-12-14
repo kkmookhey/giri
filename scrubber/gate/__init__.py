@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..export import Markdown
+from ..export import Artifact, Markdown
 from ..interface import Result
 from ..model import Reject, digest, versions
 from ..rules import MAIL, TOKEN, check_cards, detect, fields
@@ -32,12 +32,25 @@ def inspect_outputs(artifacts, prefix):
     counts = Counter()
     outputs = []
     for a in artifacts:
-        counts.update(m[1] for m in TOKEN.finditer(a.data.decode()))
+        if a.kind != "image":
+            counts.update(m[1] for m in TOKEN.finditer(a.data.decode()))
         outputs.append(dict(path=str(prefix / a.name), kind=a.kind, sha256=digest(a.data)))
     return outputs, dict(counts)
 
 
-def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, steps, ner):
+def verify(
+    stage,
+    manifest,
+    document,
+    vault,
+    token_log,
+    raw_input,
+    config_sha,
+    steps,
+    ner,
+    scans=(),
+    trace=(),
+):
     """Reopen bytes, recompute facts and check token provenance independently of the writer."""
     record = stage / "manifest.json"
     if record.is_symlink() or record.read_bytes() != encode(manifest):
@@ -63,7 +76,7 @@ def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, s
         name=fid,
         result="released",
         input=dict(sha256=sha, bytes=len(raw_input), type=document.kind),
-        versions=dict(versions(ner)),
+        versions=dict(versions(ner, document.pipeline == "m4")),
         config_sha256=config_sha,
         processed_at=saved["processed_at"],
         timings_ms={"total": duration},
@@ -74,6 +87,10 @@ def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, s
     } != required:
         raise ValueError()
     canonical = Markdown().render(document, fid)
+    if len(scans) != len(document.images):
+        raise ValueError()
+    image_map = {f"image-{i}.png": scan for i, scan in enumerate(scans, 1)}
+    canonical += tuple(Artifact(name, "image", b"") for name in image_map)
     if set(p.name for p in stage.iterdir()) != {"manifest.json", *(a.name for a in canonical)}:
         raise ValueError()
     prefix = Path("clean") / vault.config["engagement_id"] / fid
@@ -86,6 +103,12 @@ def verify(stage, manifest, document, vault, token_log, raw_input, config_sha, s
         if path.is_symlink():
             raise ValueError()
         raw = path.read_bytes()
+        if artifact.kind == "image":
+            from .images import verify_image
+
+            verify_image(raw, image_map[artifact.name], trace, vault)
+            outputs.append(dict(kind="image", path=str(prefix / artifact.name), sha256=digest(raw)))
+            continue
         if raw != artifact.data:
             raise ValueError()
         outputs.append(dict(kind=artifact.kind, path=str(prefix / path.name), sha256=digest(raw)))
@@ -194,9 +217,12 @@ def withdraw(root, engagement, fid):
             destination.rename(Path(tmp) / "old")
 
 
-def release(root, item, original, document, vault, exporter, config_sha, start, registry):
+def release(root, item, original, document, vault, exporter, config_sha, start, registry, scans=()):
     ner = registry is not None and registry.ensemble is not None
-    document = replace(document, pipeline="m3" if ner else "m2" if registry else "m1")
+    document = replace(
+        document,
+        pipeline="m4" if registry and registry.ocr else "m3" if ner else "m2" if registry else "m1",
+    )
     sha = digest(item.data)
     fid = sha[:16]
     prefix = Path("clean") / item.engagement / fid
@@ -209,8 +235,15 @@ def release(root, item, original, document, vault, exporter, config_sha, start, 
                 original, document, vault.config, vault, registry
             )
             artifacts = exporter.render(document, fid)
+            if scans:
+                from ..ocr.redact import render
+
+                artifacts += tuple(
+                    Artifact(f"image-{i}.png", "image", render(scan, trace))
+                    for i, scan in enumerate(scans, 1)
+                )
             for a in artifacts:
-                if not re.fullmatch(r"(?:[0-9a-f]{16}\.md|table-\d+\.csv)", a.name):
+                if not re.fullmatch(r"(?:[0-9a-f]{16}\.md|table-\d+\.csv|image-\d+\.png)", a.name):
                     raise ValueError()
                 with (stage / a.name).open("xb") as f:
                     f.write(a.data)
@@ -227,14 +260,26 @@ def release(root, item, original, document, vault, exporter, config_sha, start, 
                 outputs=outputs,
                 counts=counts,
                 counts_by_step=steps,
-                versions=dict(versions(ner)),
+                versions=dict(versions(ner, document.pipeline == "m4")),
                 config_sha256=config_sha,
                 processed_at=now(),
                 timings_ms={"total": round((time.monotonic() - start) * 1000)},
                 leak_scan=dict(passed=True, checked_at=now()),
             )
             atomic(stage / "manifest.json", encode(manifest))
-            verify(stage, manifest, document, vault, token_log, item.data, config_sha, steps, ner)
+            verify(
+                stage,
+                manifest,
+                document,
+                vault,
+                token_log,
+                item.data,
+                config_sha,
+                steps,
+                ner,
+                scans,
+                trace,
+            )
         except (ValueError, KeyError, IndexError, TypeError, Reject):
             raise Reject("leak_scan_failed", 8) from None
         vault.save()
@@ -250,5 +295,6 @@ def release(root, item, original, document, vault, exporter, config_sha, start, 
         paths=tuple(x["path"] for x in outputs),
         manifest=manifest,
         detections=trace,
-        companions=tuple(a.data.decode() for a in artifacts[1:]),
+        companions=tuple(a.data.decode() for a in artifacts[1:] if a.kind != "image"),
+        images=tuple(a.data for a in artifacts if a.kind == "image"),
     )

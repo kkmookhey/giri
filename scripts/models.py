@@ -45,6 +45,8 @@ def prepare(target):
     root = Path("build/models")
     header = lock.pop("ort_header")
     ensure(root / "onnxruntime_c_api.h", header["url"], header)
+    decoder = lock.pop("stb_header")
+    ensure(root / "stb_image.h", decoder["url"], decoder)
     # A worker image mounts the independently pinned cache read-only at startup.
     if os.environ.get("GIRI_EXTERNAL_MODELS") == "1":
         lock = {}
@@ -62,6 +64,8 @@ def prepare(target):
             "-shared",
             "-I" + str(root),
             "scrubber/ner/runtime.c",
+            "scrubber/ocr/image.c",
+            "-lm",
             "-o",
             str(target / "giri_ort.so"),
             "-ldl",

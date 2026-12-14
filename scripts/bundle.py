@@ -7,19 +7,20 @@ from zipfile import ZipFile, ZipInfo
 
 FILES = (
     ".dockerignore",
-    "Dockerfile",
     ".github/ISSUE_TEMPLATE/regression.md",
     ".github/pull_request_template.md",
     ".github/workflows/gate.yml",
     ".gitignore",
     ".python-version",
     "CONTRIBUTING.md",
+    "Dockerfile",
     "LICENSE",
     "Makefile",
     "README.md",
     "SECURITY.md",
     "THIRD-PARTY.md",
     "docs/benchmark.md",
+    "docs/images.md",
     "docs/ner.md",
     "docs/structure.md",
     "docs/text-path.md",
@@ -38,6 +39,7 @@ FILES = (
     "scrubber/cli.py",
     "scrubber/export.py",
     "scrubber/gate/__init__.py",
+    "scrubber/gate/images.py",
     "scrubber/intake/__init__.py",
     "scrubber/intake/office.py",
     "scrubber/intake/sheets.py",
@@ -47,6 +49,14 @@ FILES = (
     "scrubber/ner/models.py",
     "scrubber/ner/native.py",
     "scrubber/ner/runtime.c",
+    "scrubber/ocr/__init__.py",
+    "scrubber/ocr/bitmap.py",
+    "scrubber/ocr/codec.py",
+    "scrubber/ocr/image.c",
+    "scrubber/ocr/layout.py",
+    "scrubber/ocr/paddle.py",
+    "scrubber/ocr/redact.py",
+    "scrubber/ocr/types.py",
     "scrubber/pipeline.py",
     "scrubber/rules/__init__.py",
     "scrubber/structure/__init__.py",
@@ -58,6 +68,7 @@ FILES = (
     "testpack/generator/__init__.py",
     "testpack/generator/people.py",
     "testpack/harness/__init__.py",
+    "testpack/harness/images.py",
     "testpack/harness/joins.py",
     "testpack/harness/names.py",
     "testpack/harness/report.py",
@@ -68,6 +79,8 @@ FILES = (
     "testpack/offline.py",
     "testpack/pack.py",
     "testpack/raster.py",
+    "tests/fixtures/print.jpg",
+    "tests/fixtures/print.png",
     "tests/test_bundle.py",
     "tests/test_calibration.py",
     "tests/test_cli.py",
@@ -77,13 +90,14 @@ FILES = (
     "tests/test_m1_gate.py",
     "tests/test_m2.py",
     "tests/test_m3.py",
+    "tests/test_m4.py",
     "tests/test_scoring.py",
 )
 
 
 def source_zip(root: Path, *, milestone="m0") -> bytes:
     """Normalize timestamps and modes. Store uncompressed for cross-host repeatability."""
-    if milestone not in {"m0", "m1", "m2", "m3"}:
+    if milestone not in {"m0", "m1", "m2", "m3", "m4"}:
         raise ValueError("invalid milestone")
     buffer = io.BytesIO()
     with ZipFile(buffer, "w") as out:
@@ -116,13 +130,13 @@ def save(path: Path, data: bytes):
 
 
 def main():
-    data = source_zip(Path("."), milestone="m3")
+    data = source_zip(Path("."), milestone="m4")
     digest = hashlib.sha256(data).hexdigest()
     out = Path("dist")
     if out.is_symlink():
         raise ValueError("invalid artifact directory")
     out.mkdir(exist_ok=True)
-    target = out / f"giri-m3-{digest[:12]}.zip"
+    target = out / f"giri-m4-{digest[:12]}.zip"
     save(target, data)
     save(target.with_suffix(".zip.sha256"), f"{digest}  {target.name}\n".encode())
     print(f"Source bundle | {len(FILES)} files | {target}")

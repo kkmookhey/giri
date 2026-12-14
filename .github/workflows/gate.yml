@@ -38,11 +38,11 @@ jobs:
           (cd dist && sha256sum -c *.zip.sha256)
           unpacked="$(mktemp -d)"
           unzip -q dist/*.zip -d "$unpacked"
-          make -C "$unpacked/giri-m3" bundle
-          cmp dist/*.zip "$unpacked"/giri-m3/dist/*.zip
-          "$unpacked/giri-m3/scrub" demo
-          mkdir -p "$unpacked/giri-m3/build"
-          cp -R build/deps "$unpacked/giri-m3/build/deps"
-          cp -R build/models "$unpacked/giri-m3/build/models"
-          make -C "$unpacked/giri-m3" smoke
+          make -C "$unpacked/giri-m4" bundle
+          cmp dist/*.zip "$unpacked"/giri-m4/dist/*.zip
+          "$unpacked/giri-m4/scrub" demo
+          mkdir -p "$unpacked/giri-m4/build"
+          cp -R build/deps "$unpacked/giri-m4/build/deps"
+          cp -R build/models "$unpacked/giri-m4/build/models"
+          make -C "$unpacked/giri-m4" smoke
           OFFLINE

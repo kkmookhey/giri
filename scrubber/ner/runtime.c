@@ -107,3 +107,51 @@ failed:
     for (size_t i=0; i<count; i++) if (inputs[i]) api->ReleaseValue(inputs[i]);
     return ok;
 }
+
+/* Publisher OCR graphs have one NCHW input and one dynamic output. The caller
+   bounds the output allocation and checks its complete shape before decoding. */
+int giri_vision(Engine *e, float *input, size_t size, int h, int w,
+                float *out, size_t capacity, int64_t *shape, size_t rank) {
+    if (!e || !input || !out || !shape || h < 1 || w < 1 ||
+        size != (size_t)h*w*3 || (rank != 3 && rank != 4)) return 0;
+    const OrtApi *api = e->api;
+    OrtAllocator *allocator = NULL;
+    OrtValue *tensor = NULL, *result = NULL;
+    OrtTensorTypeAndShapeInfo *info = NULL;
+    char *name = NULL, *output = NULL;
+    int64_t dims[] = {1, 3, h, w};
+    int ok = 0;
+    size_t count;
+    CHECK(GetAllocatorWithDefaultOptions(&allocator));
+    CHECK(SessionGetInputCount(e->session, &count));
+    if (count != 1) goto failed;
+    CHECK(SessionGetOutputCount(e->session, &count));
+    if (count != 1) goto failed;
+    CHECK(SessionGetInputName(e->session, 0, allocator, &name));
+    CHECK(SessionGetOutputName(e->session, 0, allocator, &output));
+    CHECK(CreateTensorWithDataAsOrtValue(e->memory, input, size*sizeof(float),
+          dims, 4, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &tensor));
+    const char *src = name, *dst = output;
+    CHECK(Run(e->session, NULL, &src, (const OrtValue *const *)&tensor,
+              1, &dst, 1, &result));
+    CHECK(GetTensorTypeAndShape(result, &info));
+    ONNXTensorElementDataType dtype;
+    CHECK(GetTensorElementType(info, &dtype));
+    if (dtype != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) goto failed;
+    CHECK(GetDimensionsCount(info, &count));
+    if (count != rank) goto failed;
+    CHECK(GetDimensions(info, shape, rank));
+    CHECK(GetTensorShapeElementCount(info, &count));
+    if (!count || count > capacity) goto failed;
+    void *data = NULL;
+    CHECK(GetTensorMutableData(result, &data));
+    memcpy(out, data, count*sizeof(float));
+    ok = 1;
+failed:
+    if (info) api->ReleaseTensorTypeAndShapeInfo(info);
+    if (tensor) api->ReleaseValue(tensor);
+    if (result) api->ReleaseValue(result);
+    if (name) allocator->Free(allocator, name);
+    if (output) allocator->Free(allocator, output);
+    return ok;
+}

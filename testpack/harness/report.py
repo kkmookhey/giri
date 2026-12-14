@@ -11,7 +11,7 @@ def fraction(count):
 def summary(r):
     leak, util = r["leak"], r["utility"]
     total = sum(c["total"] for c in leak["by_type"].values())
-    if r.get("candidate") in {"m2", "m3"}:
+    if r.get("candidate") in {"m2", "m3", "m4"}:
         supplemental = []
         if "ner_controls" in r:
             ner = r["ner_controls"]
@@ -19,6 +19,10 @@ def summary(r):
                 f"Unlabelled names | M2 {fraction(ner['baseline'])} | M3 {fraction(ner['released'])} | text {fraction(ner['by_format']['txt'])} | cells {fraction(ner['by_format']['csv'])}",
                 f"Model probes | Privacy Filter {fraction(ner['models']['privacy_filter'])} | GLiNER {fraction(ner['models']['gliner_pii'])}",
             ]
+        if r["candidate"] == "m4":
+            supplemental.append(
+                f"Images | boxes covered {fraction(leak['image_coverage'])} | audit fields preserved {fraction(util['image_preservation'])} | print controls {fraction(r['print_controls'])}"
+            )
         return "\n".join(
             [
                 f"{r['candidate'].upper()} | seed {r['seed']} | {r['files']} files | {'PASS' if r['passed'] else 'FAIL'}",
@@ -60,8 +64,10 @@ def markdown(r):
         "```",
         "",
         (
-            "Text and spreadsheet evaluation. Identity links cover visible tokenized values. Raster content is deferred to M4."
-            if r.get("candidate") in {"m2", "m3"}
+            "Full synthetic pack including screenshots and scanned pages. The harness reads the released pixels independently."
+            if r.get("candidate") == "m4"
+            else "Text and spreadsheet evaluation. Identity links cover visible tokenized values. Raster content is deferred to M4."
+            if r.get("candidate") in {"m2", "m3", "m4"}
             else "M1 measures fixed-format text only. Consistency checks repeated values. Roster labels identify the original pack groups. Images and roster joins are deferred."
             if r.get("candidate") == "m1"
             else "The M0 pass-through candidate makes no redactions. Exposed counts include repeated plants."

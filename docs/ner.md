@@ -1,6 +1,6 @@
 # Local name detection
 
-M3 is the default for `./scrub run`. It adds two independently trained taggers to the [M2 spreadsheet and identity path](structure.md). The command accepts synthetic inputs only. OCR, a reviewer and production deployment are outside this milestone.
+M3 adds two independently trained taggers to the [M2 spreadsheet and identity path](structure.md). The command accepts synthetic inputs only. The default `./scrub run` now includes [M4 image processing](images.md).
 
 ## Build once
 
@@ -11,9 +11,9 @@ make setup
 make smoke
 ```
 
-Setup retrieves wheels from PyPI, a pinned ONNX Runtime C header from GitHub and about 1.15 GB of model files from Hugging Face. Allow space for temporary downloads and the installed dependencies. [Model revisions, sizes and SHA-256 hashes](../models.lock) and [wheel hashes](../requirements.lock) are part of the source. The build keeps model files under `build/models` and the isolated runtime under `build/deps`. Do not put evidence or credentials in either location.
+Setup retrieves wheels from PyPI, pinned ONNX Runtime and stb_image headers from GitHub and about 1.16 GB of model files from Hugging Face. Allow space for temporary downloads and the installed dependencies. [Model revisions, sizes and SHA-256 hashes](../models.lock) and [wheel hashes](../requirements.lock) are part of the source. The build keeps model files under `build/models` and the isolated runtime under `build/deps`. Do not put evidence or credentials in either location.
 
-To build on an isolated machine, copy the verified model directory including the header and supply the wheels for that platform. The offline build fails if a required asset is absent.
+To build on an isolated machine, copy the verified model directory including both headers and supply the wheels for that platform. The offline build fails if a required asset is absent.
 
 ```sh
 PIP_NO_INDEX=1 PIP_FIND_LINKS=/absolute/path/to/wheelhouse GIRI_OFFLINE_BUILD=1 make setup
@@ -49,11 +49,11 @@ The original 217 non-raster cases already give the rules and column classifier s
 [The worker image](../Dockerfile) supports CPU and CUDA selection from the same build. Weights are a read-only mount. The build context explicitly excludes local data, caches and private files. The image runs as a non-root user.
 
 ```sh
-docker build -t giri:worker-m3 .
+docker build -t giri:worker-m4 .
 docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
   --cap-drop ALL --security-opt no-new-privileges \
   -v "$PWD/build/models:/opt/giri/build/models:ro" \
-  --entrypoint /bin/sh giri:worker-m3 scripts/smoke.sh
+  --entrypoint /bin/sh giri:worker-m4 scripts/smoke.sh
 ```
 
 For a batch, use the default entry point with `run` and the [CLI arguments](text-path.md#process-a-small-sample). Mount synthetic inputs, key and policy read-only. Mount a dedicated writable output directory. The key must be private and owned by the process UID. On remote machines use the same runtime image for the target architecture. The image includes the ONNX Runtime CUDA provider. CUDA requires a compatible host GPU, driver and CUDA libraries exposed to the container. Set `GIRI_DEVICE=cuda` only on such a host. Provider initialization failure blocks publication. The CPU path is the reference for this milestone. GPU correctness, acceleration and cloud deployment still need separate verification.

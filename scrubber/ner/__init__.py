@@ -50,6 +50,23 @@ def accepted(text, span, config):
     start = text.rfind("\n", 0, span.start) + 1
     end = text.find("\n", span.end)
     line = text[start : end if end != -1 else len(text)]
+    if re.fullmatch(r"(?i)[ \t]*(?:\d[ -]?){0,6}(?:[x*•][ -]?){2,}\d{1,4}[ \t]*", line):
+        return False
+    columns = re.split(r"[ \t]{2,}", line.strip(), maxsplit=1)
+    if len(columns) == 2:
+        key, body = columns
+        if re.fullmatch(r"[\w-]+", body) and REFERENCE.fullmatch(key):
+            return False
+        if key.casefold() in {
+            "host",
+            "hostname",
+            "ip",
+            "network",
+            "version",
+            "subnet",
+            "ip address",
+        } and MACHINE.fullmatch(body):
+            return False
     header = FIELD.match(line)
     label = normalize(header[1]).replace("_", " ") if header else ""
     body = line[header.end() :].strip() if header else line.strip()

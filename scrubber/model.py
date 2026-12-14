@@ -13,7 +13,7 @@ from pathlib import Path
 MAX_BYTES = 100_000_000
 MAX_PAGES = 5 * 100
 MAX_ROWS = 200_000
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 
 class Reject(Exception):
@@ -28,7 +28,7 @@ def digest(data: bytes):
 
 
 @cache
-def versions(ner=False):
+def versions(ner=False, ocr=False):
     root = Path(__file__).resolve().parents[1]
     lock = (root / "requirements.lock").read_text()
     pins = dict(re.findall(r"^([\w-]+)==([\d.]+)", lock, re.M))
@@ -52,6 +52,12 @@ def versions(ner=False):
             if not pinned or version("onnxruntime-gpu") != pinned[1] or not provider.is_file():
                 raise Reject("model_error", 5)
             pins["onnxruntime-gpu"] = pinned[1]
+    if ocr:
+        if not ner:
+            raise ValueError("missing detection layer")
+        pins.update({k: lock[k]["revision"] for k in ("paddleocr_det", "paddleocr_rec")})
+        pins["stb_image"] = lock["stb_header"]["version"]
+        pins["bitmap"] = VERSION
     return dict(pins, python=platform.python_version(), scrubber=VERSION, rules=VERSION)
 
 
@@ -85,6 +91,7 @@ class Relationship:
 class ImageRef:
     source: Source
     reference: str
+    data: bytes = field(default=b"", repr=False)
 
 
 @dataclass(frozen=True)

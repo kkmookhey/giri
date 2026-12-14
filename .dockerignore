@@ -47,3 +47,15 @@
 !testpack/offline.py
 !testpack/pack.py
 !testpack/raster.py
+!scrubber/gate/images.py
+!testpack/harness/images.py
+!tests/fixtures/print.jpg
+!tests/fixtures/print.png
+!scrubber/ocr/__init__.py
+!scrubber/ocr/bitmap.py
+!scrubber/ocr/codec.py
+!scrubber/ocr/image.c
+!scrubber/ocr/layout.py
+!scrubber/ocr/paddle.py
+!scrubber/ocr/redact.py
+!scrubber/ocr/types.py

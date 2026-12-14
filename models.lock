@@ -24,6 +24,36 @@
     "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.1/include/onnxruntime/core/session/onnxruntime_c_api.h",
     "version": "1.22.1"
   },
+  "paddleocr_det": {
+    "files": {
+      "inference.onnx": {
+        "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+        "size": 4826518
+      },
+      "inference.yml": {
+        "sha256": "98069072e1b6b37d727fd9d9f11725faa46d6ea0de012f2ed26caea011c37699",
+        "size": 903
+      }
+    },
+    "license": "Apache-2.0",
+    "repo": "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+    "revision": "e6f4fa85f00e168c862bc462aebca69eef9b3d3d"
+  },
+  "paddleocr_rec": {
+    "files": {
+      "inference.onnx": {
+        "sha256": "b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f",
+        "size": 7848423
+      },
+      "inference.yml": {
+        "sha256": "27e91d0582f40168aa218303c76e184bc78fa7a5d105aad0cfbad8458b441067",
+        "size": 3964
+      }
+    },
+    "license": "Apache-2.0",
+    "repo": "PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx",
+    "revision": "3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b"
+  },
   "privacy_filter": {
     "files": {
       "config.json": {
@@ -50,5 +80,12 @@
     "license": "Apache-2.0",
     "repo": "openai/privacy-filter",
     "revision": "7ffa9a043d54d1be65afb281eddf0ffbe629385b"
+  },
+  "stb_header": {
+    "license": "MIT",
+    "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020",
+    "size": 278442,
+    "url": "https://raw.githubusercontent.com/nothings/stb/1da9ade1e66195252114f5da497f244704a6c58d/stb_image.h",
+    "version": "1da9ade1e66195252114f5da497f244704a6c58d"
   }
 }

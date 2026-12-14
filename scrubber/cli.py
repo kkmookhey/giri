@@ -22,11 +22,11 @@ class Parser(argparse.ArgumentParser):
 def main(argv=None):
     offline.install()
     parser = Parser(
-        prog="scrub", description="Giri M3 · synthetic benchmark only", allow_abbrev=False
+        prog="scrub", description="Giri M4 · synthetic benchmark only", allow_abbrev=False
     )
     sub = parser.add_subparsers(required=True, dest="command")
-    run = sub.add_parser("run", help="process synthetic text and spreadsheets")
-    run.add_argument("--milestone", choices=("m2", "m3"), default="m3")
+    run = sub.add_parser("run", help="process synthetic documents, spreadsheets and images")
+    run.add_argument("--milestone", choices=("m2", "m3", "m4"), default="m4")
     run.add_argument("--engagement", required=True)
     run.add_argument("--config", type=Path, required=True)
     run.add_argument("--in", dest="source", type=Path, required=True)
@@ -37,8 +37,8 @@ def main(argv=None):
     gen = sub.add_parser("generate", help="write a new seeded synthetic pack")
     gen.add_argument("--pack", type=Path, required=True)
     gen.add_argument("--seed", type=int, required=True)
-    ev = sub.add_parser("eval", help="evaluate M3, M2, M1 or the M0 negative control")
-    ev.add_argument("--milestone", choices=("m0", "m1", "m2", "m3"), default="m0")
+    ev = sub.add_parser("eval", help="evaluate M4, M3, M2, M1 or the M0 negative control")
+    ev.add_argument("--milestone", choices=("m0", "m1", "m2", "m3", "m4"), default="m0")
     ev.add_argument("--pack", type=Path, required=True)
     ev.add_argument("--report", type=Path, required=True)
     try:
@@ -57,7 +57,7 @@ def main(argv=None):
             print(f"Generated synthetic pack | seed {args.seed}")
             return 0
         pack = load(args.pack)
-        if args.milestone in {"m2", "m3"}:
+        if args.milestone in {"m2", "m3", "m4"}:
             from testpack.harness.structured import evaluate_batch
 
             report = evaluate_batch(pack, args.milestone)

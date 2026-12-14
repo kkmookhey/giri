@@ -99,7 +99,8 @@ class Pipeline:
         with locked(self.root, self.config["engagement_id"]) as path:
             registry.restore(Vault(path, self.config, self.key).records)
         registry.prepare(list(items))
-        if milestone == "m3":
+        registry.ocr = milestone == "m4"
+        if milestone in {"m3", "m4"}:
             from .ner import Ensemble
 
             registry.ensemble = Ensemble()
@@ -123,8 +124,13 @@ class Pipeline:
                     doc = extract(kind, item.data)
                     for block in doc.blocks:
                         check_cards(block.text)
+                    scans = ()
                     if doc.images:
-                        raise Reject("ocr_low_confidence", 2)
+                        if not self.registry or not self.registry.ocr:
+                            raise Reject("ocr_low_confidence", 2)
+                        from .ocr import expand
+
+                        doc, scans = expand(doc)
                     if not any(b.text.strip() for b in doc.blocks):
                         raise Reject()
                     check_message(doc, self.config)
@@ -155,7 +161,18 @@ class Pipeline:
                             cursor = span.end
                         pieces.append(block.text[cursor:])
                         blocks.append(replace(block, text="".join(pieces)))
-                    masked = replace(doc, blocks=tuple(blocks), relationships=())
+                    links = tuple(
+                        replace(
+                            image,
+                            source=blocks[scan.block].source,
+                            reference=f"image-{index}.png",
+                            data=b"",
+                        )
+                        for index, (image, scan) in enumerate(
+                            zip(doc.images, scans, strict=True), 1
+                        )
+                    )
+                    masked = replace(doc, blocks=tuple(blocks), relationships=(), images=links)
                     return gate.release(
                         self.root,
                         item,
@@ -166,6 +183,7 @@ class Pipeline:
                         self.config_sha,
                         start,
                         self.registry,
+                        scans,
                     )
             except Reject as exc:
                 error = exc
